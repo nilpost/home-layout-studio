@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import '../src/geometry.js';
+import '../src/room-boundaries.js';
 import '../src/measurement-anchors.js';
 import '../src/measurement-chains.js';
 import '../src/opening-bindings.js';
@@ -24,9 +25,9 @@ const baseModel=()=>({segments:[{id:'left',kind:'wall',a:[0,0],b:[40,0]},{id:'ga
 function context(){
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};const models=new Map([[beforeSvg,baseModel()],[changedSvg,baseModel()],[renumberedSvg,baseModel()],[crossingSvg,baseModel()],[unsupportedSvg,baseModel()]]);models.get(changedSvg).segments[2].b=[110,0];models.get(changedSvg).dimensions[2].value=50;models.get(renumberedSvg).segments[2].id='right:0';models.get(renumberedSvg).dimensions[2].id='dim-right-renumbered';models.get(crossingSvg).segments.push({id:'new-unlinked-wall',kind:'wall',a:[50,-10],b:[50,10]});models.get(unsupportedSvg).segments=[];models.get(unsupportedSvg).dimensions=[];models.get(unsupportedSvg).unsupported=['synthetic CSS transform unsupported'];
  const state={schemaVersion:1,projectId:'synthetic-project',stateToken:'synthetic-token',revision:'v0',baseSvg:beforeSvg,viewBox:[0,-20,120,60],name:'Synthetic project',note:'',items:[],comments:[],photos:[],assets:[],objectSettings:{},original:null,nextId:1,layers:{base:true},measurementAnchors:[],measurementChains:[],openingBindings:[],measurementTolerancePercent:1,calibration:{drawingUnits:1,realMillimetres:1,status:'verified'},consistencyReports:[]};
- const c=vm.createContext({DOMParser:class{parseFromString(){return {documentElement:{localName:'svg',getAttribute:()=>null,querySelectorAll:()=>[]},querySelectorAll:()=>[],getElementById:()=>null};}},state,clone,JSON,crypto:webcrypto,Blob,Date,Set,Map,LayoutGeometry,MeasurementAnchors,MeasurementChains,OpeningBindings,AssetRecords,LayerItems,ReviewHistory,ConsistencyReview,ItemAdjustments,OverlayFootprint,NS:'http://www.w3.org/2000/svg',history:[],future:[],sourceExpected:null,$:get,document:{createElement:tag=>new Element(tag),createElementNS:(_ns,tag)=>new Element(tag),createTextNode:text=>({textContent:text,children:[]})},saveWrites:0,saveLocal(){c.saveWrites++;return !c.storageFail;},storageFail:false,notify:text=>get('message').textContent=text,render(){},sourceLockFail:false,assertSourceLocks(){if(c.sourceLockFail)throw Error('Synthetic locked source');},geometryOf:svg=>clone(models.get(svg??c.state.baseSvg)||baseModel()),safeSVG:s=>{if(s==='malformed')throw Error('Synthetic invalid SVG');return s;},sourceWithIds:s=>s,XMLSerializer:class{serializeToString=s=>s;},parseVB:()=>[0,-20,120,60],OriginalOverlay:{validate(){}},validatePhotos(){},recordChange:(...args)=>ReviewHistory.recordChange(c.state,...args),sourceChanges:()=>[{id:'right',before:'synthetic-before',after:'synthetic-after'}],dimensionTexts:svg=>(models.get(svg)?.dimensions||[]).map(d=>String(d.value)),resolveComments(){}});
+ const c=vm.createContext({DOMParser:class{parseFromString(){return {documentElement:{localName:'svg',getAttribute:()=>null,querySelectorAll:()=>[]},querySelectorAll:()=>[],getElementById:()=>null};}},state,clone,JSON,crypto:webcrypto,Blob,Date,Set,Map,LayoutGeometry,RoomBoundaries:{evaluate:input=>RoomBoundaries.evaluate(clone(input))},MeasurementAnchors,MeasurementChains,OpeningBindings,AssetRecords,LayerItems,ReviewHistory,ConsistencyReview,ItemAdjustments,OverlayFootprint,NS:'http://www.w3.org/2000/svg',history:[],future:[],sourceExpected:null,$:get,document:{createElement:tag=>new Element(tag),createElementNS:(_ns,tag)=>new Element(tag),createTextNode:text=>({textContent:text,children:[]})},saveWrites:0,saveLocal(){c.saveWrites++;return !c.storageFail;},storageFail:false,notify:text=>get('message').textContent=text,render(){},sourceLockFail:false,assertSourceLocks(){if(c.sourceLockFail)throw Error('Synthetic locked source');},geometryOf:svg=>clone(models.get(svg??c.state.baseSvg)||baseModel()),safeSVG:s=>{if(s==='malformed')throw Error('Synthetic invalid SVG');return s;},sourceWithIds:s=>s,XMLSerializer:class{serializeToString=s=>s;},parseVB:()=>[0,-20,120,60],OriginalOverlay:{validate(){}},validatePhotos(){},recordChange:(...args)=>ReviewHistory.recordChange(c.state,...args),sourceChanges:()=>[{id:'right',before:'synthetic-before',after:'synthetic-after'}],dimensionTexts:svg=>(models.get(svg)?.dimensions||[]).map(d=>String(d.value)),resolveComments(){}});
  c.models=models;
- for(const name of ['make','sourceHash','reviewContext','report','reportText','sourceImpactModel','renderSourceImpact','invalidateSourceImpact','wireSourceImpact','openSource','checkSource','applySource','mutate','validProject','restoreSnapshot'])vm.runInContext(code(name),c);
+ for(const name of ['make','sourceHash','roomReviewInput','reviewContext','report','reportText','sourceImpactModel','renderSourceImpact','invalidateSourceImpact','wireSourceImpact','openSource','checkSource','applySource','mutate','validProject','restoreSnapshot'])vm.runInContext(code(name),c);
  const sourceHash=c.sourceHash(beforeSvg),ep=(segmentId,endpoint)=>({segmentId,endpoint});
  c.state.measurementAnchors=[['left-span','dim-left',ep('left','a'),ep('left','b')],['gap-span','dim-gap',ep('gap','a'),ep('gap','b')],['right-span','dim-right',ep('right','a'),ep('right','b')],['total-span','dim-total',ep('left','a'),ep('right','b')]].map(([id,dimensionId,start,end])=>MeasurementAnchors.createBinding({id,projectId:state.projectId,dimensionId,start,end,sourceHash}));
  c.state.measurementChains=[MeasurementChains.createChain({id:'synthetic-chain',projectId:state.projectId,spanAnchorIds:['left-span','gap-span','right-span'],totalAnchorId:'total-span',sourceHash})];c.state.openingBindings=[OpeningBindings.createBinding({id:'synthetic-opening',projectId:state.projectId,openingSegmentId:'gap',startJamb:ep('left','b'),endJamb:ep('right','a'),sourceHash})];c.wireSourceImpact();return c;
@@ -57,4 +58,80 @@ const snap=c=>JSON.stringify({state:c.state,history:c.history,future:c.future,wr
 {
  const c=context(),annotationSvg='<svg id="synthetic-annotation-only"/>';c.models.set(annotationSvg,baseModel());const before=snap(c),result=c.sourceImpactModel(beforeSvg,annotationSvg);assert.equal(result.changedSegments.length,0);assert.equal(result.changedDimensions.length,0);assert.equal(result.totals.anchors,4);assert.equal(result.totals.chains,1);assert.ok(result.anchors.every(r=>r.draft.status==='unknown'));assert.equal(result.chains[0].draft.status,'unknown');c.renderSourceImpact(result);assert.match(c.$('source-impact-status').textContent,/4 endpoint bindings.*1 chains/i);assert.equal(snap(c),before);
 }
-console.log('PASS: source impact read-only current/draft review, explicit/transitive dependencies, missing IDs without guessing, unlinked crossing diagnostics, bounded safe diagrams, invalidation and original apply guards.');
+{
+ const c=context(),frameId='svg-root-user-space';
+ const lines=[
+  {id:'ring-top',kind:'wall',a:[0,0],b:[20,0]},
+  {id:'ring-top-end',kind:'wall',a:[20,0],b:[40,0]},
+  {id:'ring-right',kind:'wall',a:[40,0],b:[40,30]},
+  {id:'ring-bottom',kind:'wall',a:[40,30],b:[0,30]},
+  {id:'ring-left',kind:'wall',a:[0,30],b:[0,0]},
+ ];
+ for(const source of [beforeSvg,changedSvg,renumberedSvg,crossingSvg,unsupportedSvg]){
+  c.models.get(source).segments=clone(lines);
+ }
+ c.models.get(changedSvg).segments[0].a=[5,0];
+ const closedSvg='<svg id="synthetic-ring-closed"/>';
+ const closed=clone(c.models.get(beforeSvg));
+ // Move a shared corner on both adjoining edges to preserve closure.
+ closed.segments[0].b=[25,0];
+ closed.segments[1].a=[25,0];
+ // A source-only change exercises the unchanged-endpoint case independently.
+ const sourceOnlySvg='<svg id="synthetic-ring-source-only"/>';
+ c.models.set(sourceOnlySvg,clone(c.models.get(beforeSvg)));
+ c.models.set(closedSvg,closed);
+ c.models.get(renumberedSvg).segments[0].id='replacement-top';
+ c.models.get(crossingSvg).segments.push(clone(lines[0]));
+ const hash=c.sourceHash(beforeSvg);
+ c.state.roomBoundaries=[RoomBoundaries.createDeclaration({
+  id:'synthetic-room-ring',projectId:c.state.projectId,sourceHash:hash,frameId,
+  intent:'enclosure',edges:lines.map(({id})=>({segmentId:id,startEndpoint:'a'})),
+ })];
+ const before=snap(c);
+ c.openSource();
+ const preview=svg=>{
+  c.$('source-text').value=svg;
+  assert.equal(c.checkSource(),svg);
+  const row=c.$('source-impact-list').children.find(p=>p.textContent.startsWith('Room boundary synthetic-room-ring ·'));
+  assert.ok(row,'Rendered preview must identify the saved declaration');
+  assert.match(row.textContent,/current pass.*draft unknown.*stale-declaration-source/);
+  assert.equal(snap(c),before);
+  return row.textContent;
+ };
+ assert.match(preview(changedSvg),/final-closure-mismatch/);
+ for(const svg of [closedSvg,sourceOnlySvg]){
+  const row=preview(svg);
+  assert.match(row,/draft unknown \(stale-declaration-source\)$/);
+ }
+ assert.match(preview(renumberedSvg),/ring-top.*missing-segment-reference/);
+ assert.match(preview(crossingSvg),/ring-top.*ambiguous-segment-reference/);
+ assert.match(preview(unsupportedSvg),/upstream-unsupported-evidence/);
+ c.$('source-dialog').events.cancel();
+ assert.equal(c.$('source-impact-list').children.length,0);
+ assert.equal(c.state.roomBoundaries[0].sourceHashAtCreation,hash);
+ assert.equal(c.saveWrites,0);
+ assert.equal(snap(c),before);
+
+ const limitedSvg='<svg id="synthetic-invalid-room-evidence"/>';
+ const limitedModel=clone(c.models.get(beforeSvg));
+ limitedModel.segments.push({...lines[0],id:'x'.repeat(301)});
+ c.models.set(limitedSvg,limitedModel);
+ c.$('source-text').value=limitedSvg;
+ c.checkSource();
+ assert.ok(c.$('source-impact-list').children.some(row=>
+  /Room boundary synthetic-room-ring · current pass → draft unknown.*Invalid segment evidence identity/.test(row.textContent)));
+ assert.equal(snap(c),before);
+
+ const ring=c.state.roomBoundaries[0];
+ c.state.roomBoundaries=Array.from({length:101},(_,i)=>({...ring,id:'synthetic-ring-'+i}));
+ const boundedBefore=snap(c);
+ c.$('source-text').value=sourceOnlySvg;
+ c.checkSource();
+ const impact=c.sourceImpactModel(beforeSvg,sourceOnlySvg);
+ assert.equal(impact.truncated,true,'Shared model must flag the row omitted from strict junction previews');
+ assert.equal(impact.totals.boundaries,101);
+ assert.equal(c.$('source-impact-list').children.filter(row=>row.textContent.startsWith('Room boundary ')).length,100);
+ assert.match(c.$('source-impact-status').textContent,/101 room boundaries.*Omitted from display: 1 list entries/);
+ assert.equal(snap(c),boundedBefore);
+}
+console.log('PASS: source impact read-only current/draft review, explicit/transitive dependencies, missing IDs without guessing, unlinked crossing diagnostics, bounded room boundary and diagram previews, invalidation and original apply guards.');
