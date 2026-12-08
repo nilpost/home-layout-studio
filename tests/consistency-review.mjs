@@ -4,6 +4,7 @@ import '../src/consistency-review.js';
 import '../src/measurement-anchors.js';
 import '../src/measurement-chains.js';
 import '../src/opening-bindings.js';
+import '../src/room-boundaries.js';
 const R=globalThis.ConsistencyReview,G=globalThis.LayoutGeometry;
 const square=[[[0,0],[100,0]],[[100,0],[100,100]],[[100,100],[0,100]],[[0,100],[0,0]]].map(([a,b],i)=>({id:'wall-'+i,kind:'wall',a,b}));
 const dimension={id:'dimension-1',a:[0,0],b:[100,0],value:100,unit:'mm',unitStatus:'verified'};
@@ -242,3 +243,50 @@ for(const badValue of [Infinity,undefined,()=>{},new Date()])assert.throws(()=>R
 const manyOpeningRaw={findings:Array.from({length:1000},(_,i)=>({...openingRaw.findings[0],bindingId:'synthetic-binding-'+i})),total:1000,checked:1000,status:'pass'};
 const clippedOpenings=R.createReport({...largeOptions,openingReview:manyOpeningRaw});assert.ok(clippedOpenings.findings.length<=5000);assert.equal(clippedOpenings.openings.status,'unknown');assert.equal(clippedOpenings.coverage[8].status,'unknown');assert.ok(clippedOpenings.findings.find(f=>f.code==='review-incomplete').evidence.some(e=>e.includes('Opening endpoint results')));assert.deepEqual(R.validateReports([clippedOpenings]),[clippedOpenings]);
 console.log('PASS: bounded chain and anchor reports, selected-scope coverage, stable comparisons, strict imports and opening source evidence and checker 1.0 through 1.4.1 compatibility.');
+
+assert.deepEqual(R.summarizeReadiness([],options),{status:'none',index:-1});
+for(const override of [{projectId:'foreign'},{revision:'v2'},{stateToken:'other-branch'},{sourceHash:'other-source'}]){
+ assert.equal(R.summarizeReadiness([first],{...options,...override}).status,'stale');
+}
+for(const key of ['projectId','stateToken']){
+ const unboundRun=structuredClone(first);delete unboundRun[key];
+ assert.equal(R.summarizeReadiness([unboundRun],options).status,'unbound');
+ assert.equal(R.isStale(unboundRun,options),false,'Existing report freshness compares recorded fields');
+ assert.equal(R.summarizeReadiness([unboundRun],{...options,sourceHash:'different-source'}).status,'stale');
+}
+const unboundHistorical=structuredClone(previousVersion);delete unboundHistorical.projectId;
+assert.equal(R.summarizeReadiness([unboundHistorical],options).status,'unbound');
+assert.equal(R.isStale(unboundHistorical,options),true,'Older checker export remains stale');
+const historicalSummary=R.summarizeReadiness([previousVersion],options);
+assert.equal(historicalSummary.status,'stale');
+assert.equal(historicalSummary.checkerVersion,previousVersion.checkerVersion);
+assert.equal(Object.values(historicalSummary.coverage).reduce((total,count)=>total+count,0),previousVersion.coverage.length);
+assert.ok(!historicalSummary.pending.some(row=>row.id==='declared-boundary-rings'));
+assert.deepEqual(R.summarizeReadiness([{...first,checkerVersion:'future-checker'}],options),{status:'unsupported',index:0});
+assert.equal(R.summarizeReadiness([first,{...first,stateToken:'later-token'}],options).index,0,'Undo can restore an earlier matching run');
+
+const mixedReadiness=R.createReport({...options,geometryReport:{...geometryReport,issues:[issue,{code:'open-wall-end',ids:['wall-0']}],unsupported:['Fabricated unsupported curve']}});
+const snapshot=structuredClone(mixedReadiness);
+const summary=R.summarizeReadiness([mixedReadiness],options);
+assert.equal(summary.status,'incomplete');
+assert.deepEqual(summary.findings,{pass:1,fail:1,warning:1,unknown:2,'not-checked':0});
+assert.deepEqual(summary.coverage,{pass:1,fail:1,warning:0,unknown:2,'not-checked':6});
+assert.ok(summary.pending.some(row=>row.id==='source-notation'&&row.status==='unknown'));
+summary.pending[0].detail='Detached summary';
+assert.deepEqual(mixedReadiness,snapshot);
+const emptyReadiness=R.createReport({...options,geometryReport:{segments:0,walls:0,fixtures:0,issues:[],unsupported:[],dimensionAudit:[]}});
+assert.equal(emptyReadiness.findings.length,1,'Only the unavailable boundary scope is recorded as a finding');
+assert.equal(R.summarizeReadiness([emptyReadiness],options).status,'incomplete');
+assert.equal(R.summarizeReadiness([emptyReadiness],options).pending.find(row=>row.id==='schematic-geometry').status,'unknown');
+
+const B=globalThis.RoomBoundaries;
+const frameId='fabricated-frame',boundarySegments=square.map(segment=>({...segment,sourceHash:options.sourceHash,frameId,coordinateStatus:'supported'}));
+const declaration=B.createDeclaration({projectId:options.projectId,sourceHash:options.sourceHash,id:'fabricated-ring',frameId,intent:'enclosure',edges:square.map(segment=>({segmentId:segment.id,startEndpoint:'a'}))});
+const boundaryReview=B.evaluate({projectId:options.projectId,sourceHash:options.sourceHash,frameId,records:[declaration],segments:boundarySegments,unsupported:[]});
+const declaredComplete=R.createReport({...options,anchoredReview:anchoredRaw,chainReview:chainRaw,openingReview:openingRaw,boundaryReview});
+const completeSummary=R.summarizeReadiness([declaredComplete],options);
+assert.equal(completeSummary.status,'declared-scope-checked');
+assert.equal(completeSummary.coverage.pass,6);
+assert.deepEqual(completeSummary.pending.map(row=>row.id),['rooms-openings-doors','source-notation','as-built-survey','structural-regulatory']);
+assert.equal(declaredComplete.status,'unknown');
+console.log('PASS: readiness requires current bound evidence and complete declared checks, preserves historical scope, and reports findings and pending coverage without altering records.');
