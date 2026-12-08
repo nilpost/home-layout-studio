@@ -16,6 +16,12 @@ import '../src/correction-contract.js';
 
 // Production site workflow, fabricated geometry and inert browser/storage boundaries.
 const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8'),clone=v=>JSON.parse(JSON.stringify(v));
+const svgReaderStart=app.indexOf('let architecturalSvgReadGeneration=');
+const svgReaderEnd=app.indexOf('function fileText(',svgReaderStart);
+function installSvgReader(context){
+ const policy=app.match(/^function roomPolicySnapshot\(\).*$/m)[0];
+ vm.runInContext(policy+'\n'+app.slice(svgReaderStart,svgReaderEnd),context);
+}
 function code(name){const start=app.search(new RegExp('^(?:async )?function '+name+'\\(','m'));assert.ok(start>=0,'Missing '+name);const end=app.indexOf('\n',start),line=app.slice(start,end);return line.endsWith('{')?app.slice(start,app.indexOf('\n}',start)+2):line;}
 class Element{constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.children=[];this.events={};}replaceChildren(...v){this.children=v;}append(...v){this.children.push(...v);}addEventListener(name,fn){this.events[name]=fn;}showModal(){}close(){}setAttribute(){}click(){this.onclick?.();}}
 const fixture=()=>({schemaVersion:1,projectId:'project-a',stateToken:'token-a',revision:'v0',name:'Fabricated project',note:'',baseSvg:'<svg/>',viewBox:[0,0,100,100],items:[],comments:[],photos:[],assets:[],measurementAnchors:[],measurementTolerancePercent:null,consistencyReports:[],objectSettings:{},original:null,nextId:1,layers:{base:true}});
@@ -67,7 +73,7 @@ function preview(c){choose(c);c.previewMeasurement();assert.ok(c.pendingMeasurem
  const duplicates={...out,measurementAnchors:[out.measurementAnchors[0],out.measurementAnchors[0]]};await assert.rejects(restored.importJSON(JSON.stringify(duplicates)),/duplicate/i);assert.equal(snap(restored),before);
 }
 {
- const c=context();preview(c);c.saveMeasurementBinding();const before=snap(c),start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);assert.ok(start>=0&&end>start);c.fileText=(_input,handler)=>handler('<svg id="replacement"/>');vm.runInContext(app.slice(start,end),c);c.$('svg-file').onchange();assert.equal(snap(c),before);assert.match(c.$('message').textContent,/binding|source/i);
+ const c=context();preview(c);c.saveMeasurementBinding();const before=snap(c),start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);assert.ok(start>=0&&end>start);installSvgReader(c);c.$('svg-file').files=[{text:()=>'<svg id="replacement"/>'}];vm.runInContext(app.slice(start,end),c);await c.$('svg-file').onchange();assert.equal(snap(c),before);assert.match(c.$('message').textContent,/binding|source/i);
 }
 
 {

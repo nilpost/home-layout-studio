@@ -16,6 +16,12 @@ import '../src/correction-contract.js';
 
 // Execute production site workflow and report persistence on fabricated source bindings.
 const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8'),clone=v=>JSON.parse(JSON.stringify(v));
+const svgReaderStart=app.indexOf('let architecturalSvgReadGeneration=');
+const svgReaderEnd=app.indexOf('function fileText(',svgReaderStart);
+function installSvgReader(context){
+ const policy=app.match(/^function roomPolicySnapshot\(\).*$/m)[0];
+ vm.runInContext(policy+'\n'+app.slice(svgReaderStart,svgReaderEnd),context);
+}
 function code(name){const start=app.search(new RegExp('^(?:async )?function '+name+'\\(','m'));assert.ok(start>=0,'Missing '+name);const end=app.indexOf('\n',start),line=app.slice(start,end);return line.endsWith('{')?app.slice(start,app.indexOf('\n}',start)+2):line;}
 class Element{constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.children=[];this.events={};}replaceChildren(...v){this.children=v;}append(...v){this.children.push(...v);}addEventListener(name,fn){this.events[name]=fn;}showModal(){}close(){}setAttribute(){}click(){this.onclick?.();}}
 const fixture=()=>({schemaVersion:1,projectId:'project-a',stateToken:'token-a',revision:'v0',name:'Fabricated project',note:'',baseSvg:'<svg/>',viewBox:[0,0,100,100],items:[],comments:[],photos:[],assets:[],measurementAnchors:[],measurementChains:[],measurementTolerancePercent:1,calibration:{drawingUnits:1,realMillimetres:1,status:'verified'},consistencyReports:[],objectSettings:{},original:null,nextId:1,layers:{base:true}});
@@ -61,7 +67,7 @@ function snap(c){return JSON.stringify({state:c.state,history:c.history,future:c
 }
 {
  const c=context();preview(c);c.saveMeasurementChain();const chainId=c.state.measurementChains[0].id;c.state.measurementAnchors=c.state.measurementAnchors.filter(a=>a.id!=='anchor-b');c.populateChainEditor(chainId);assert.match(c.$('chain-preview').textContent,/unknown/i);assert.ok(c.$('chain-span-1').children.some(option=>option.value==='anchor-b'),'Orphan binding identity remains visible in the form');
- const before=snap(c),start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);c.fileText=(_input,handler)=>handler('<svg id="replacement"/>');vm.runInContext(app.slice(start,end),c);c.$('svg-file').onchange();assert.equal(snap(c),before);assert.match(c.$('message').textContent,/binding|source/i);
+ const before=snap(c),start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);installSvgReader(c);c.$('svg-file').files=[{text:()=>'<svg id="replacement"/>'}];vm.runInContext(app.slice(start,end),c);await c.$('svg-file').onchange();assert.equal(snap(c),before);assert.match(c.$('message').textContent,/binding|source/i);
 }
 {
  const c=context();preview(c);c.saveMeasurementChain();let backup;c.download=(_name,blob)=>backup=blob;await c.jsonExport();const text=await backup.text(),out=JSON.parse(text);assert.deepEqual(out.measurementChains,clone(c.state.measurementChains));

@@ -14,6 +14,12 @@ import '../src/consistency-review.js';
 
 // Execute site workflow functions with fabricated records and inert browser boundaries.
 const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+const svgReaderStart=app.indexOf('let architecturalSvgReadGeneration=');
+const svgReaderEnd=app.indexOf('function fileText(',svgReaderStart);
+function installSvgReader(context){
+ const policy=app.match(/^function roomPolicySnapshot\(\).*$/m)[0];
+ vm.runInContext(policy+'\n'+app.slice(svgReaderStart,svgReaderEnd),context);
+}
 const clone=v=>JSON.parse(JSON.stringify(v));
 function code(name){const start=app.search(new RegExp('^(?:async )?function '+name+'\\(','m'));assert.ok(start>=0,'Missing '+name);const end=app.indexOf('\n',start),line=app.slice(start,end);return line.endsWith('{')?app.slice(start,app.indexOf('\n}',start)+2):line;}
 class Element{
@@ -172,7 +178,7 @@ assert.deepEqual(failures,[],'Production asset chooser ownership');
 {
  const c=context(),asset=importedRecord();asset.linkedRefs=['item:item-1'];c.state.assets=[asset];c.state.items=[{id:'item-1',kind:'rect',x:0,y:0,w:10,h:10}];c.state.nextId=2;
  const start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);assert.ok(start>=0&&end>start,'SVG replacement handler');
- c.fileText=(_input,handler)=>handler('<svg id="replacement"/>');vm.runInContext(app.slice(start,end),c);c.$('svg-file').onchange();
+ c.reportAppliedSourceEdit=()=>{};installSvgReader(c);c.$('svg-file').files=[{text:()=>'<svg id="replacement"/>'}];vm.runInContext(app.slice(start,end),c);await c.$('svg-file').onchange();
  assert.equal(c.state.items.length,0);assert.ok(c.state.assets[0].linkedRefs.includes('item:item-1'));
  c.active={type:'draw',start:{x:0,y:0},p:{x:20,y:20},color:'#000000'};c.tool='rect';c.photoPointerUp=()=>false;c.round=n=>n;
  vm.runInContext(code('pointerUp'),c);c.pointerUp({});
@@ -184,8 +190,8 @@ assert.deepEqual(failures,[],'Production asset chooser ownership');
 {
  const c=context(),asset=importedRecord();asset.linkedRefs=['base:source-wall'];c.state.assets=[asset];
  const start=app.indexOf("$('svg-file').onchange="),end=app.indexOf(";$('handoff').onclick",start);
- c.fileText=(_input,handler)=>handler('<svg id="replacement"/>');vm.runInContext(app.slice(start,end),c);
- const before=JSON.stringify(c.state),saved=c.saves();c.$('svg-file').onchange();
+ c.reportAppliedSourceEdit=()=>{};installSvgReader(c);c.$('svg-file').files=[{text:()=>'<svg id="replacement"/>'}];vm.runInContext(app.slice(start,end),c);
+ const before=JSON.stringify(c.state),saved=c.saves();await c.$('svg-file').onchange();
  assert.equal(JSON.stringify(c.state),before,'Full SVG replacement with base-linked assets must preserve source and asset identities');assert.equal(c.history.length,0);assert.equal(c.saves(),saved);assert.match(c.$('message').textContent,/asset|link|source/i);
 }
 
