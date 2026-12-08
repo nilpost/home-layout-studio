@@ -32,6 +32,31 @@ function snapshot(c){return JSON.stringify({state:c.state,history:c.history,futu
 function disk(c){return JSON.parse(c.storage.text);}
 const cases=[];function test(name,run){cases.push({name,run});}
 
+function projectChooser(c){
+ const start=app.indexOf("$('project-file').onchange=");
+ const end=app.indexOf("$('load-svg').onclick=",start);
+ assert.ok(start>=0&&end>start,'Missing project file control wiring');
+ const generation=app.match(/^let projectImportGeneration=0;$/m)?.[0];
+ assert.ok(generation,'Missing project import generation');
+ vm.runInContext(generation+'\n'+code('readProjectFile')+'\n'+app.slice(start,end),c);
+ const input=c.$('project-file');
+ return read=>{
+  input.files=[{text:read}];
+  input.value='fabricated-backup.json';
+  const pending=input.onchange();
+  assert.equal(input.value,'','The same file can be selected again');
+  return pending;
+ };
+}
+function deferred(){
+ let resolve,reject;
+ const promise=new Promise((yes,no)=>{resolve=yes;reject=no;});
+ return {promise,resolve,reject};
+}
+function importPhoto(id){
+ return {id,name:'Fabricated photo',x:null,y:null,angle:0,fov:60,range:100,dataUrl:'data:image/png;base64,AA=='};
+}
+
 test('storage failure stays visible after unrelated notification, successful retry clears it',()=>{
  const c=context();c.storage.fail=true;c.state.layers.base=false;
  assert.equal(c.saveLocal(),false);c.notify('A separate informational message');assert.match(c.$('save-status').textContent,/not saved/i);assert.equal(c.storage.writes,0);
@@ -54,6 +79,138 @@ test('failed project import keeps current project and stacks; retry saves the im
  try{await c.importJSON(JSON.stringify(incoming));}catch{}
  assert.equal(snapshot(c),before);assert.equal(c.selected,selection);assert.equal(c.zoom,zoom);assert.equal(c.storage.writes,0);
  c.storage.fail=false;await c.importJSON(JSON.stringify(incoming));assert.equal(c.state.projectId,'project-imported');assert.deepEqual(disk(c),clone(c.state));assert.equal(c.history.length,1);assert.equal(c.future.length,0);assert.equal(c.storage.writes,1);
+});
+
+test('a slow older project file cannot overwrite a newer completed import',async()=>{
+ const c=context(),choose=projectChooser(c),first=deferred();
+ const stale=choose(()=>first.promise);
+ await choose(async()=>JSON.stringify(fixture({note:'Second project'})));
+ const after=snapshot(c);
+ first.resolve(JSON.stringify(fixture({note:'First project'})));
+ await stale;
+ assert.equal(snapshot(c),after);
+ assert.equal(disk(c).note,'Second project');
+ assert.equal(c.storage.writes,1);
+ assert.equal(c.history.length,1);
+});
+
+test('a newer read failure retires an older selection and owns the visible error',async()=>{
+ const c=context(),choose=projectChooser(c),first=deferred(),before=snapshot(c);
+ const stale=choose(()=>first.promise);
+ await choose(async()=>{throw Error('Latest read failed');});
+ first.resolve(JSON.stringify(fixture({note:'Older project'})));
+ await stale;
+ assert.equal(snapshot(c),before);
+ assert.equal(c.storage.attempts,0);
+ assert.equal(c.$('message').textContent,'Latest read failed');
+});
+
+test('an older read failure stays quiet after a newer project import',async()=>{
+ const c=context(),choose=projectChooser(c),first=deferred();
+ const stale=choose(()=>first.promise);
+ await choose(async()=>JSON.stringify(fixture({note:'Current project'})));
+ first.reject(Error('Obsolete read failed'));
+ await stale;
+ assert.equal(disk(c).note,'Current project');
+ assert.equal(c.storage.writes,1);
+ assert.equal(c.$('message').textContent,'Private project imported.');
+});
+
+test('a local edit on the same state object retires the delayed import before media staging',async()=>{
+ const c=context(),choose=projectChooser(c),read=deferred(),initialState=c.state;
+ let mediaWrites=0;
+ c.photoStore=async()=>{mediaWrites++;};
+ const pending=choose(()=>read.promise);
+ assert.equal(c.mutate(()=>{c.state.note='Local edit';}),true);
+ assert.equal(c.state,initialState);
+ const after=snapshot(c);
+ read.resolve(JSON.stringify(fixture({photos:[importPhoto('photo-a')]})));
+ await pending;
+ assert.equal(snapshot(c),after);
+ assert.equal(disk(c).note,'Local edit');
+ assert.equal(c.storage.writes,1);
+ assert.equal(mediaWrites,0);
+ assert.match(c.$('message').textContent,/Project changed during import/);
+});
+
+test('Undo and Redo returning to equal JSON still retire a delayed import',async()=>{
+ const c=context(),choose=projectChooser(c),read=deferred();
+ assert.equal(c.mutate(()=>{c.state.note='Edited before selection';}),true);
+ const initialState=c.state,initialJson=JSON.stringify(initialState);
+ const pending=choose(()=>read.promise);
+ c.undo();
+ c.redo();
+ assert.equal(JSON.stringify(c.state),initialJson);
+ assert.notEqual(c.state,initialState);
+ const after=snapshot(c),writes=c.storage.writes;
+ read.resolve(JSON.stringify(fixture({note:'Incoming project'})));
+ await pending;
+ assert.equal(snapshot(c),after);
+ assert.equal(c.storage.writes,writes);
+ assert.match(c.$('message').textContent,/Project changed during import/);
+});
+
+for(const outcome of ['completed','failed'])test('a superseded media write '+outcome+' without committing or staging more media',async()=>{
+ const c=context(),choose=projectChooser(c),started=deferred(),media=deferred();
+ let mediaWrites=0;
+ c.photoStore=async()=>{
+  mediaWrites++;
+  started.resolve();
+  return media.promise;
+ };
+ const first=choose(async()=>JSON.stringify(fixture({
+  note:'First project',photos:[importPhoto('photo-a'),importPhoto('photo-b')]
+ })));
+ await started.promise;
+ await choose(async()=>JSON.stringify(fixture({note:'Second project'})));
+ const after=snapshot(c);
+ if(outcome==='completed')media.resolve();
+ else media.reject(Error('Obsolete media write failed'));
+ await first;
+ assert.equal(mediaWrites,1);
+ assert.equal(snapshot(c),after);
+ assert.equal(disk(c).note,'Second project');
+ assert.equal(c.storage.writes,1);
+ assert.equal(c.$('message').textContent,'Private project imported.');
+});
+
+test('a local edit during a media write stops further staging and preserves that edit',async()=>{
+ const c=context(),choose=projectChooser(c),started=deferred(),media=deferred();
+ let mediaWrites=0;
+ c.photoStore=async()=>{
+  mediaWrites++;
+  started.resolve();
+  return media.promise;
+ };
+ const pending=choose(async()=>JSON.stringify(fixture({photos:[importPhoto('photo-a'),importPhoto('photo-b')]})));
+ await started.promise;
+ assert.equal(c.mutate(()=>{c.state.note='Local edit during media staging';}),true);
+ const after=snapshot(c);
+ media.resolve();
+ await pending;
+ assert.equal(mediaWrites,1);
+ assert.equal(snapshot(c),after);
+ assert.equal(disk(c).note,'Local edit during media staging');
+ assert.equal(c.storage.writes,1);
+ assert.match(c.$('message').textContent,/Project changed during import/);
+});
+
+test('a layer toggle during media staging prevents commit even without a new state token',async()=>{
+ const c=context(),choose=projectChooser(c),started=deferred(),media=deferred();
+ c.photoStore=async()=>{started.resolve();return media.promise;};
+ const pending=choose(async()=>JSON.stringify(fixture({photos:[importPhoto('photo-a')]})));
+ await started.promise;
+ const token=c.state.stateToken;
+ c.state.layers.base=false;
+ assert.equal(c.saveLocal(),true);
+ assert.equal(c.state.stateToken,token);
+ const after=snapshot(c);
+ media.resolve();
+ await pending;
+ assert.equal(snapshot(c),after);
+ assert.equal(disk(c).layers.base,false);
+ assert.equal(c.storage.writes,1);
+ assert.match(c.$('message').textContent,/Project changed during import/);
 });
 
 for(const name of ['undo','redo'])test('failed '+name+' preserves state and both stacks, including report merge targets',()=>{
