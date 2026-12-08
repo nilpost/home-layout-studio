@@ -18,7 +18,7 @@ service. Private content remains on the current device until deliberate export/t
 | Source-anchored spans | Measure source spans; explicit dimension/endpoints; preview/save/cancel/remove | Selected endpoints only; user threshold; unknown until source units/calibration are verified |
 | Source dimension chains | Review dimension chains; ordered saved span bindings and separate overall total | Single horizontal/vertical chain; explicit existing tolerance; verified inputs required for pass/fail |
 | Declared-ring metrics | Boundary review transient area/perimeter preview | Supported current integer schematic rings only; drawing units, no physical conversion or saved metric coverage |
-| Consistency review | Review consistency, saved runs, rerun, comparisons, highlights | Stale runs cannot highlight; unknown/not-checked coverage is explicit |
+| Consistency review | Review consistency, saved runs, rerun, choose an earlier comparison baseline, highlights | Stale runs cannot highlight; unknown/not-checked coverage is explicit |
 | Selected overlay correction | Author selected overlay correction beside Revision instructions, then Preview adjustment / Apply or Cancel | One visible, unlocked furniture, box, arrow or paint overlay; explicit numeric values in drawing units |
 | Portable agent work | Review corrections handoff / Review agent correction, including standalone line/path source requests | Deliberate private file/text transfer; version 1 contract; user reviews before Apply |
 | Undo/history | Undo, Redo, View change history | Same-project review evidence retained; history capacity rejects further audit-producing edits atomically |
@@ -26,6 +26,13 @@ service. Private content remains on the current device until deliberate export/t
 | Private asset records | Project assets; edit/link selected items; draft maintenance/issues; add reference metadata with preview/Save/Cancel; review/import/export private asset JSON | Stable identity and field provenance; read-only source metadata, no automatic source access |
 | Vault source/attachments | Metadata references only | No browser vault connector, retrieval or write-back; server authorization remains undeployed |
 | Login/sharing/invites | Unavailable | No authenticated backend, remote private storage or email service deployed |
+
+In **Review consistency**, choose a saved run and use **Compare with earlier saved run**.
+The immediate predecessor is the default when eligible. The comparison labels both
+runs and flags differences in source, checker or recorded coverage and missing legacy bindings. Runs
+explicitly bound to another project are excluded. Finding counts describe differences in
+saved evidence. A removed finding alone does not establish a correction. The baseline
+choice is temporary and resets when the saved run changes or the dialog is reopened.
 
 ## Regression evidence
 

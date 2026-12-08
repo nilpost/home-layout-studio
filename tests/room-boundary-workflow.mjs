@@ -80,6 +80,7 @@ test('runtime startup requires room module and versioned saved review integratio
 
 test('saved review composes actual guarded extraction and preserves export, readable evidence and unknown fallback',async()=>{
  const h=harness();preview(h);h.run('saveRoomBoundary()');const sourceBefore=h.run('state.baseSvg'),recordsBefore=h.run('JSON.stringify(state.roomBoundaries)');
+ vm.runInContext(app.slice(app.indexOf('function reviewRunLabel'),app.indexOf('function showSavedReview')),h.c);
  for(const name of ['runConsistencyReview','showSavedReview','reviewOptions'])vm.runInContext(code(name),h.c);
  h.run('report=()=>({segments:4,walls:2,fixtures:0,issues:[],unsupported:[],dimensionAudit:[]})');h.c.inventory=()=>['north','east','south','west'].map(id=>({id,kind:'base',ref:'base:'+id}));
  assert.equal(h.run('runConsistencyReview()'),true,h.get('message').textContent);assert.equal(h.run('state.consistencyReports.at(-1).boundaries.status'),'pass');assert.equal(h.run('state.consistencyReports.at(-1).coverage[3].status'),'not-checked');

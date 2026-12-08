@@ -4,8 +4,20 @@ import vm from 'node:vm';
 import {webcrypto} from 'node:crypto';
 import '../src/consistency-review.js';
 import '../src/review-history.js';
+import '../src/room-boundaries.js';
 
-const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+const originalSource=process.argv[2]==='original';
+const source=originalSource?fs.readFileSync(0,'utf8'):fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+const mutations={
+ baseline: ["choices.get(select.value)", "choices.get(generation+'-'+(index-1))"],
+ lifecycle: ["state.consistencyReports!==runs||runs.length!==orderedRuns.length||runs.some((run,i)=>run!==orderedRuns[i])||", ""],
+ comparability: ["if(reviewCoverageScope(baseline)!==reviewCoverageScope(current))", "if(false)"],
+ geometryAvailability: ["geometry-unavailable$|", ""],
+ boundaryAvailability: ["boundary-review-unavailable$|", ""]
+};
+const mutation=originalSource?null:process.argv[2];
+if(mutation)assert.ok(Object.hasOwn(mutations,mutation)&&source.includes(mutations[mutation][0]),'Mutation anchor must exist');
+const app=mutation?source.replace(...mutations[mutation]):source;
 const svgReaderStart=app.indexOf('let architecturalSvgReadGeneration=');
 const svgReaderEnd=app.indexOf('function fileText(',svgReaderStart);
 function installSvgReader(context){
@@ -38,7 +50,7 @@ class Element {
  click(){if(!this.disabled)return this.onclick?.();}
 }
 
-for(const id of ['review-readiness','review-readiness-counts','review-readiness-pending','review-run-message','save-project']){
+for(const id of ['review-readiness','review-readiness-counts','review-readiness-pending','review-run-message','review-baseline-controls','review-baseline','save-project']){
  assert.ok(html.includes('id="'+id+'"'),id+' is mounted');
 }
 const backupMarkup=html.match(/<button\b[^>]*\sid="save-project"[^>]*>/i)?.[0];
@@ -59,7 +71,7 @@ const original={name:'Fabricated plan.pdf',kind:'pdf',assetKey:'original',raster
 const media=new Map([['original','data:application/pdf;base64,AA=='],['raster','data:image/png;base64,AA==']]);
 const state={schemaVersion:1,projectId:'fixture-project',stateToken:'fixture-state',revision:'v1',name:'Fixture',note:'',baseSvg,items:[],comments:[],photos:[],assets:[],consistencyReports:[],original};
 const downloads=[];
-let quotaFailure=false,writes=0;
+let quotaFailure=false,writes=0,writeAttempts=0,storedProject;
 const c=vm.createContext({
  state,crypto:webcrypto,Blob,$:get,KEY:'fixture-key',storageWriteFailed:false,history:[],future:[],projectImportGeneration:0,selectedRefs:new Set(),
  ReviewHistory,document:{createElement:()=>new Element(),querySelector:()=>get('sidebar')},
@@ -70,7 +82,7 @@ const c=vm.createContext({
  XMLSerializer:class{serializeToString(svg){return svg;}},
  photoLoad:key=>media.get(key),photoStore:(key,data)=>media.set(key,data),
  download:(name,blob)=>downloads.push({name,blob}),
- localStorage:{setItem(){if(quotaFailure)throw Error('Fixture quota exceeded');writes++;}}
+ localStorage:{setItem(_key,value){writeAttempts++;if(quotaFailure)throw Error('Fixture quota exceeded');storedProject=value;writes++;}}
 });
 for(const name of ['consistency-review','room-boundaries','asset-records','measurement-anchors','measurement-chains','opening-bindings','layer-items','original-overlay']){
  vm.runInContext(fs.readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8'),c);
@@ -83,7 +95,8 @@ function report(){
  return {segments:1,walls:1,fixtures:0,issues:[{code:'wall-crossing',ids:['fabricated-wall'],evidence:['Fabricated source span']}],unsupported:['Fabricated unsupported curve']};
 }`,c);
 const functions=['sourceHash','reviewContext','showSavedReview','reviewOptions','runConsistencyReview','reportAppliedSourceEdit','validate','wireConsistencyReview','notify','saveLocal','jsonExport','mutate','validProject','validatePhotos','render','normalizedLayers','importJSON','readProjectFile'];
-vm.runInContext(functions.map(production).join('\n'),c);
+const baselineCode=app.slice(app.indexOf('function reviewRunLabel'),app.indexOf('function showSavedReview'));
+vm.runInContext(baselineCode+functions.map(production).join('\n'),c);
 const svgHandlerStart=app.indexOf("$('svg-file').onchange=");
 const svgHandlerEnd=app.indexOf(";$('handoff')",svgHandlerStart);
 assert.ok(svgHandlerStart>=0&&svgHandlerEnd>svgHandlerStart);
@@ -184,3 +197,191 @@ assert.equal(get('review-findings').textContent,'');
 assert.equal(get('review-readiness-pending').textContent,'');
 assert.equal(get('export-review').disabled,true);
 console.log('PASS: production readiness rendering, read-only opening, rerun and quota failure, edit and import invalidation, source evidence labels, report preservation and private backup/export.');
+
+const baseline=get('review-baseline'),comparison=get('review-comparison'),savedRun=get('saved-review');
+const controls=get('review-baseline-controls');
+const issue=(code,evidence='Fabricated evidence')=>({code,ids:['fabricated-wall'],evidence:[evidence]});
+const common=issue('duplicate-wall-span'),removed=issue('degenerate-segment'),added=issue('wall-through-fixture');
+function makeRun(revision,day,issues,overrides={}){
+ return ConsistencyReview.createReport({
+  ...c.reviewContext(),revision,runAt:'2025-01-0'+day+'T00:00:00.000Z',
+  geometryReport:{segments:1,walls:1,fixtures:0,issues,unsupported:[]},...overrides
+ });
+}
+const oldest=makeRun('v11',1,[common,removed,issue('wall-crossing','Earlier evidence')],{sourceHash:'fabricated-old-source'});
+oldest.checkerVersion='schematic-1.4.1';
+delete oldest.boundaries;
+oldest.coverage=oldest.coverage.filter(row=>row.id!=='declared-boundary-rings');
+oldest.findings=oldest.findings.filter(row=>row.code!=='boundary-review-unavailable');
+const predecessor=makeRun('v12',2,[common,issue('wall-crossing')]);
+const current=makeRun(c.state.revision,3,[common,added,issue('wall-crossing')]);
+ConsistencyReview.validateReports([oldest,predecessor,current]);
+const storedRuns=[oldest,predecessor,current];
+c.state.consistencyReports=vm.runInContext(JSON.stringify(storedRuns),c);
+let reviewCalls=0;
+const realReport=c.report;
+c.report=()=>{reviewCalls++;return realReport();};
+function readOnly(action){
+ const snapshot=()=>clone({state:c.state,reports:c.state.consistencyReports,history:c.history,future:c.future,writes,writeAttempts,storedProject,reviewCalls});
+ const before=snapshot(),project=c.state,reports=project.consistencyReports,reportRefs=[...reports];
+ action();
+ assert.deepEqual(snapshot(),before,'Review navigation must preserve full project, reports, writes, undo, redo and rerun count');
+ assert.equal(c.state,project);
+ assert.equal(c.state.consistencyReports,reports);
+ reportRefs.forEach((run,i)=>assert.equal(reports[i],run));
+}
+function openReview(){
+ get('check-dialog').close();
+ readOnly(()=>c.validate());
+}
+function selectRun(value){
+ readOnly(()=>{savedRun.value=value;savedRun.onchange();});
+}
+function selectBaseline(value){
+ readOnly(()=>{baseline.value=value;baseline.onchange();});
+}
+const runLabel=run=>[run.revision,run.runAt,run.checkerVersion].join(' · ');
+const optionValue=run=>{
+ const option=baseline.children.find(child=>child.textContent===runLabel(run));
+ assert.ok(option,'Earlier baseline option should be available for '+runLabel(run));
+ return option.value;
+};
+const countText=/\d+ added, \d+ removed, \d+ changed, \d+ unchanged/;
+function expectComparison(from,to,counts){
+ assert.ok(comparison.textContent.includes('Baseline '+runLabel(from)+' → Selected run '+runLabel(to)),'Displayed baseline and selected run must match the picker. Actual: '+comparison.textContent);
+ assert.equal(comparison.textContent.match(countText)?.[0],counts);
+}
+const readiness=()=>['review-readiness','review-readiness-counts','review-readiness-pending'].map(id=>get(id).textContent);
+openReview();
+assert.deepEqual(baseline.children.map(option=>option.textContent),[runLabel(oldest),runLabel(predecessor)],'Only earlier saved runs are offered');
+assert.equal(baseline.value,optionValue(predecessor));
+expectComparison(predecessor,current,'1 added, 0 removed, 0 changed, 3 unchanged');
+assert.doesNotMatch(comparison.textContent,/Limited comparability/);
+const currentReadiness=readiness();
+const currentStatus=get('review-status').textContent;
+const oldChoice=optionValue(oldest);
+selectBaseline(oldChoice);
+expectComparison(oldest,current,'2 added, 1 removed, 1 changed, 1 unchanged');
+assert.match(comparison.textContent,/Limited comparability \(source changed, checker changed, recorded coverage changed\)/);
+assert.match(comparison.textContent,/A removed finding alone does not establish a correction/);
+assert.deepEqual(readiness(),currentReadiness);
+assert.equal(get('review-status').textContent,currentStatus);
+assert.equal(highlightButton().disabled,false);
+readOnly(()=>get('export-review').click());
+assert.deepEqual(JSON.parse(await downloads.at(-1).blob.text()),{report:current,staleAtExport:false});
+
+const oldChange=baseline.onchange;
+selectRun('1');
+assert.match(get('review-status').textContent,/STALE/);
+assert.equal(highlightButton().disabled,true);
+assert.deepEqual(readiness(),currentReadiness);
+expectComparison(oldest,predecessor,'1 added, 1 removed, 1 changed, 1 unchanged');
+const currentComparison=comparison.textContent;
+readOnly(()=>oldChange());
+assert.equal(comparison.textContent,currentComparison,'Superseded handler must leave the refreshed comparison alone');
+for(const invalid of ['', '2', '-1', '999',oldChoice]){
+ selectBaseline(invalid);
+ assert.doesNotMatch(comparison.textContent,countText,'Invalid or expired baseline value');
+ assert.equal(baseline.value,'');
+}
+selectRun('0');
+assert.equal(controls.hidden,true);
+assert.equal(baseline.children.length,0);
+assert.match(comparison.textContent,/First saved run/);
+for(const invalid of ['', '-1', '01', '2.0', '999']){
+ selectRun(invalid);
+ assert.equal(controls.hidden,true);
+ assert.equal(comparison.textContent,'');
+}
+
+openReview();
+selectBaseline(optionValue(oldest));
+openReview();
+expectComparison(predecessor,current,'1 added, 0 removed, 0 changed, 3 unchanged');
+const originalToken=c.state.stateToken;
+selectBaseline(optionValue(oldest));
+c.state.consistencyReports.reverse();
+assert.equal(c.state.stateToken,originalToken);
+readOnly(()=>baseline.onchange());
+assert.equal(controls.hidden,true);
+assert.equal(comparison.textContent,'','In-place same-token reorder invalidates the earlier baseline and counts');
+c.state.consistencyReports.reverse();
+openReview();
+const supersededChoice=optionValue(oldest);
+selectBaseline(supersededChoice);
+c.state.consistencyReports=[...c.state.consistencyReports];
+readOnly(()=>baseline.onchange());
+assert.equal(comparison.textContent,'','Equivalent replacement array expires the comparison');
+openReview();
+selectBaseline(supersededChoice);
+assert.doesNotMatch(comparison.textContent,countText);
+
+openReview();
+selectBaseline(optionValue(oldest));
+c.state={...c.state};
+readOnly(()=>baseline.onchange());
+assert.equal(comparison.textContent,'','A replacement project object expires the comparison even with matching IDs and runs');
+openReview();
+selectBaseline(optionValue(oldest));
+const preImportHandler=baseline.onchange;
+await importProject({...backup,projectId:'replacement-fixture',consistencyReports:storedRuns});
+assert.equal(controls.hidden,true);
+assert.match(comparison.textContent,/another project/);
+readOnly(()=>preImportHandler());
+assert.doesNotMatch(comparison.textContent,countText);
+selectRun('1');
+assert.equal(baseline.children.length,0);
+assert.doesNotMatch(comparison.textContent,countText);
+
+const differentScope=makeRun('v13',4,[],{
+ projectId:predecessor.projectId,stateToken:predecessor.stateToken,
+ geometryReport:{segments:1,walls:1,fixtures:0,issues:[common,issue('wall-crossing')],
+  unsupported:['Fabricated additional unchecked element']}
+});
+assert.deepEqual(differentScope.coverage,predecessor.coverage,'Coverage matrix can hide unsupported findings when geometry has a failure');
+await importProject({...backup,consistencyReports:[differentScope,current]});
+expectComparison(differentScope,current,'1 added, 1 removed, 0 changed, 3 unchanged');
+assert.match(comparison.textContent,/Limited comparability \(recorded coverage changed\)/);
+
+const availabilityBinding={
+ projectId:backup.projectId,stateToken:backup.stateToken,
+ sourceHash:c.sourceHash(backup.baseSvg),revision:backup.revision
+};
+const noGeometry={segments:0,walls:0,fixtures:0,issues:[],unsupported:[]};
+const noBoundaryDeclarations=RoomBoundaries.evaluate({
+ projectId:availabilityBinding.projectId,sourceHash:availabilityBinding.sourceHash,frameId:'fabricated-frame',records:[],segments:[],unsupported:[]
+});
+const availabilityCases=[
+ ['geometry-unavailable',{geometryReport:noGeometry}],
+ ['boundary-review-unavailable',{boundaryReview:noBoundaryDeclarations}]
+];
+for(const [marker,gain] of availabilityCases){
+ const unavailable=ConsistencyReview.createReport({...availabilityBinding,runAt:'2025-01-05T00:00:00.000Z'});
+ const available=ConsistencyReview.createReport({...availabilityBinding,...gain,runAt:'2025-01-06T00:00:00.000Z'});
+ assert.deepEqual(ConsistencyReview.validateReports([unavailable,available]),[unavailable,available]);
+ const {runAt:beforeTime,findings:beforeFindings,...beforeFields}=unavailable;
+ const {runAt:afterTime,findings:afterFindings,...afterFields}=available;
+ assert.deepEqual(beforeFields,afterFields,marker+' pair must match in binding, checker, coverage and summaries');
+ assert.deepEqual(beforeFindings.filter(f=>f.code!==marker),afterFindings);
+ assert.equal(beforeFindings.length,afterFindings.length+1);
+ await importProject({...backup,consistencyReports:[unavailable,available]});
+ openReview();
+ expectComparison(unavailable,available,'0 added, 1 removed, 0 changed, 1 unchanged');
+ assert.match(comparison.textContent,/Limited comparability \(recorded coverage changed\)/,marker+' availability gain must warn');
+}
+
+const foreign={...predecessor,projectId:'another-fixture'};
+await importProject({...backup,consistencyReports:[oldest,foreign,current]});
+assert.deepEqual(baseline.children.map(option=>option.textContent),[runLabel(oldest)]);
+assert.doesNotMatch(comparison.textContent,countText,'Foreign immediate predecessor cannot become the default');
+selectBaseline(optionValue(oldest));
+expectComparison(oldest,current,'2 added, 1 removed, 1 changed, 1 unchanged');
+await importProject({...backup,consistencyReports:[olderReport,unboundReport]});
+assert.match(comparison.textContent,/Limited comparability \(missing project or state binding in legacy evidence, checker changed, recorded coverage changed\)/);
+assert.match(comparison.textContent,countText);
+await importProject({...backup,consistencyReports:[]});
+openReview();
+assert.equal(controls.hidden,true);
+assert.equal(comparison.textContent,'');
+assert.equal(baseline.onchange,null);
+console.log('PASS: production baseline selection, exact finding counts, run labels, coverage limits, invalid and superseded choices, and read-only lifecycle.');
