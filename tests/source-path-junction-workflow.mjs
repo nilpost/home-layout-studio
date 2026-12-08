@@ -64,4 +64,21 @@ test('sixteen distinct native open-path owners apply one incident edge each in o
 for(const owner of ['member','ancestor','root'])for(const effect of ['clip-path','mask','filter'])for(const value of ['opacity(0)','inset(100%)','var(--effect)','inherit','url(#effect)',''])test(owner+' '+effect+' '+JSON.stringify(value)+' blocks unproven visibility effects',()=>{const h=harness(),attr=' '+effect+'="'+value+'"',svg=owner==='member'?source.replace('id="owner:a"','id="owner:a"'+attr):owner==='ancestor'?source.replace('id="path-group"','id="path-group"'+attr):source.replace('<svg xmlns=','<svg'+attr+' xmlns=');h.run('state.baseSvg='+JSON.stringify(svg));choose(h);const before=h.snapshot();assert.equal(h.run('previewPathJunction()'),false);assert.match(h.get('path-junction-message').textContent,/proven|native|Member|owner|supported|effect/i);assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);});
 for(const owner of ['member','ancestor','root'])test(owner+' normalized none effects remain explicitly supported',()=>{const h=harness(),attrs=' clip-path=" NONE " mask=" none " filter="NoNe"',svg=owner==='member'?source.replace('id="owner:a"','id="owner:a"'+attrs):owner==='ancestor'?source.replace('id="path-group"','id="path-group"'+attrs):source.replace('<svg xmlns=','<svg'+attrs+' xmlns=');h.run('state.baseSvg='+JSON.stringify(svg));preview(h);assert.equal(h.storage.attempts,0);});
 
+// Stroke opacity participates in the same conservative leaf/group/root visibility proof.
+function strokeOpacitySource(owner,value){
+ const attr=' stroke-opacity="'+value+'"',painted=source.replace('id="owner:b"','id="owner:b" fill="none" stroke="#123456"');
+ return owner==='member'?painted.replace('id="owner:b"','id="owner:b"'+attr):owner==='ancestor'?painted.replace('id="path-group"','id="path-group"'+attr):painted.replace('<svg xmlns=','<svg'+attr+' xmlns=');
+}
+for(const owner of ['member','ancestor','root'])for(const value of ['0','0.0','-0','-1','var(--hidden)','inherit','50%','','1e999','Infinity'])test(owner+' stroke opacity '+JSON.stringify(value)+' blocks hidden or unresolved junction members',()=>{
+ const h=harness();h.run('state.baseSvg='+JSON.stringify(strokeOpacitySource(owner,value)));choose(h);const before=h.snapshot();
+ assert.equal(h.run('previewPathJunction()'),false);assert.equal(h.run('applyPathJunction()'),false);
+ assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);
+});
+for(const owner of ['member','ancestor','root'])for(const value of ['.5','1'])test(owner+' positive stroke opacity '+value+' retains reviewed edit support and source presentation',()=>{
+ const h=harness(),svg=strokeOpacitySource(owner,value);h.run('state.baseSvg='+JSON.stringify(svg));preview(h);
+ assert.equal(h.run('applyPathJunction()'),true,h.get('path-junction-message').textContent);assert.equal(h.storage.writes,1);assert.equal(h.run('history.length'),1);
+ const doc=parseXML(h.run('state.baseSvg')),node=owner==='member'?doc.getElementById('owner:b'):owner==='ancestor'?doc.getElementById('path-group'):doc.documentElement;
+ assert.equal(node.getAttribute('stroke-opacity'),value);assert.equal(doc.getElementById('owner:b').getAttribute('fill'),'none');assert.equal(doc.getElementById('owner:b').getAttribute('stroke'),'#123456');
+});
+
 const failures=[];for(const {name,run}of tests){try{await run();}catch(error){failures.push(name);console.error('FAIL '+name+'\n'+error.stack);}}assert.equal(failures.length,0,failures.join('; '));console.log('PASS: '+tests.length+' production open-path terminal workflow cases; whole-owner proof, demo usefulness, exact incident-edge/alias preservation, policy and atomic one-step history. Native XML/input remains separate.');
