@@ -10,16 +10,19 @@ service. Private content remains on the current device until deliberate export/t
 | Import plan/reference | Import architectural SVG / Add original PDF or image | SVG replacement clears annotations; original reference alignment is visual |
 | Photos/camera views | Add reference photos / Place and aim / numeric view controls | New photos are unplaced; physical position is supplied by the user |
 | Architecture | Wall/window coordinate proposal / source editor | Explicit source review; schematic checks; preserve dimensions and locks |
+| Open-path terminal junctions | Explicit path owner/subpart/start-or-end selection; Preview / Apply / Cancel | Open absolute-linear terminal slots across distinct owners only; whole-owner proof, no closed/internal vertices, snapping or physical conversion |
+| Explicit shared endpoints | Choose native line members and A/B endpoints; target in drawing units; Preview / Apply / Cancel | Already coincident wall/window lines only; strict source/policy proof, no snapping/doors/path vertices; stylesheet and inline-style sources unsupported |
 | Furniture/markups | Draw, select, precise Preview changes / Apply changes / Cancel changes | Furniture/boxes can scale and rotate about their center; overlay-only selections can translate as one reviewed group; furniture/box groups can scale or rotate around one common pivot; drawing units; no connected architectural transforms |
 | Comments | Pin, review, record completion, reopen | Completion is attributed to a recorded change; adding a comment does not notify an agent |
 | Layer management | Layer items, selection, hide/show, lock/unlock, reversible deletion | Locked/protected items cannot be adjusted; parent visibility still applies |
 | Source-anchored spans | Measure source spans; explicit dimension/endpoints; preview/save/cancel/remove | Selected endpoints only; user threshold; unknown until source units/calibration are verified |
 | Source dimension chains | Review dimension chains; ordered saved span bindings and separate overall total | Single horizontal/vertical chain; explicit existing tolerance; verified inputs required for pass/fail |
+| Declared-ring metrics | Boundary review transient area/perimeter preview | Supported current integer schematic rings only; drawing units, no physical conversion or saved metric coverage |
 | Consistency review | Review consistency, saved runs, rerun, comparisons, highlights | Stale runs cannot highlight; unknown/not-checked coverage is explicit |
-| Portable agent work | Review corrections handoff / Review agent correction | Deliberate private file/text transfer; version 1 contract; user reviews before Apply |
+| Portable agent work | Review corrections handoff / Review agent correction, including standalone line/path source requests | Deliberate private file/text transfer; version 1 contract; user reviews before Apply |
 | Undo/history | Undo, Redo, View change history | Same-project review evidence retained; history capacity rejects further audit-producing edits atomically |
 | Deliverable export | Export SVG / JSON / private consistency report | Exports include private content; they are not publication actions |
-| Private asset records | Project assets; edit/link selected items; draft maintenance/issues; review/import/export private asset JSON | Stable identity and field provenance; read-only source metadata, no automatic source access |
+| Private asset records | Project assets; edit/link selected items; draft maintenance/issues; add reference metadata with preview/Save/Cancel; review/import/export private asset JSON | Stable identity and field provenance; read-only source metadata, no automatic source access |
 | Vault source/attachments | Metadata references only | No browser vault connector, retrieval or write-back; server authorization remains undeployed |
 | Login/sharing/invites | Unavailable | No authenticated backend, remote private storage or email service deployed |
 

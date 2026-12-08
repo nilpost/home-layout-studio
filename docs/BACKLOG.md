@@ -803,3 +803,69 @@ Cumulative PR review found equal-JSON Undo/Redo could detach the original object
 by a pending page render. HLS-101 now requires the same current original object as well
 as unchanged snapshot before commit; stale rendering cannot report success on an
 unchanged page. See [PDF page workflow](PDF_PAGE_WORKFLOW.md).
+
+
+## Site-native asset reference authoring — 2026-11-03
+
+HLS-101/102 adds explicit label/kind/address entry and an inert draft preview inside
+Project assets. Save appends stable, unverified source references through the existing
+project/state guard and reversible transaction; Cancel discards draft additions.
+Existing source evidence and field authority remain intact. No source content, vault
+connector, attachment permission, fetch or write-back is added. Fabricated production
+workflow verification is separate from native/private browser acceptance. The broader
+HLS-101/102 requirements remain partial. See [asset references](ASSET_RECORDS.md).
+
+
+## Transient declared-ring drawing metrics — 2026-11-03
+
+HLS-106 adds separate read-only area/perimeter previews in drawing units for explicit
+current passing enclosure rings with supported integer coordinates. Exact arithmetic
+avoids cancellation/unsafe totals. Failed, stale, incomplete or fractional evidence has
+no totals. No physical conversion, inferred room, source edit, saved metric/report
+coverage change or calibration claim is introduced. HLS-106 remains partial. See
+[drawing metrics scope](DRAWING_METRICS.md).
+
+
+## Explicit native-line junction editing — 2026-11-03
+
+HLS-107 adds deliberate membership of 2–16 already-coincident native wall/window line
+endpoints, one drawing-unit target and complete reviewed before/after composition.
+A trusted current-source/policy adapter rejects ambiguous ownership, protected dimensions,
+hidden/locked context and unsupported styles/coordinates. Apply regenerates the reviewed
+draft and commits once with reversible history; unselected endpoints and prior binding
+hashes are preserved. No snapping, inferred adjacency, hosted-door relationship, path
+vertices or physical conversion is provided. The default path-based demo is unsupported
+by this profile. Native/private acceptance and complete HLS-107 remain separate. See
+[junction scope and guards](JUNCTION_EDITING.md).
+
+
+## Explicit open-path terminal junctions — 2026-11-03
+
+HLS-107 adds a separate version2 profile for deliberately selected coincident terminals
+of open absolute-linear path subparts across distinct native owners. Whole-owner proof
+preserves all other vertices/subparts/closures and source attributes; only selected
+incident edges change. The fabricated default demo pair is usable without conversion.
+Closed/internal vertices, repeated-terminal loops, curves/relative syntax, automatic
+membership, hosted doors and physical units remain unsupported. Existing line-v1 and
+frozen project/checker contracts remain unchanged; trusted app guards also reject
+unresolved clip/mask/filter effects. Native/private acceptance and complete HLS-107
+remain separate. See [open-path scope](OPEN_PATH_JUNCTIONS.md).
+
+
+## Deliberate source-operation file review — 2026-11-04
+
+HLS-104/107 adds strict early routing of standalone native-line v1 and open-path v2
+requests through the same trusted controllers as local edits. Imported original bindings
+are retained, controls are read-only and Apply is explicit. New file selection revokes all
+old approvals before reading; superseded/cancelled asynchronous results cannot replace
+newer intent. Mixed namespaces reject before permissive legacy parsing. Existing source
+and correction domains, JSON capability formats and project/checker schemas remain exact;
+separate-namespace instructions are prose only. Native chooser/XML/private acceptance and
+live-provider interoperability remain unverified. See [manual source import](SOURCE_OPERATION_IMPORT.md).
+
+
+Cumulative integration maintenance (v0.34.1) includes actual numeric/group Preview and
+eligible canvas-handle intent in the same lifetime rules. New file selection cancels
+older inline/gesture approvals before reading; a newer valid local review supersedes
+an older read. Render/selection/hover/pan do not create review intent. This closes an
+independently reproduced interaction gap without changing saved schemas or domains.
