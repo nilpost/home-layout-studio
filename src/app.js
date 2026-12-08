@@ -604,6 +604,88 @@ function wireOverlayOperations(){
  $('overlay-operation-dialog').addEventListener('close',event=>{if((typeof correctionDialogEventCurrent!=='function'&&!$('overlay-operation-dialog').open)||typeof correctionDialogEventCurrent==='function'&&correctionDialogEventCurrent('overlay-operation-dialog',event,true))clearOverlayOperationReview();});
 }
 function reviewContext(){return {projectId:state.projectId,stateToken:state.stateToken,revision:state.revision,sourceHash:sourceHash(state.baseSvg)};}
+function reviewRunLabel(run){return run.revision+' · '+run.runAt+' · '+run.checkerVersion;}
+function reviewCoverageScope(run){
+ // Result changes between checked statuses are findings changes, not scope changes.
+ const availability=status=>['unknown','not-checked'].includes(status)?status:'checked';
+ const matrix=run.coverage.map(row=>[row.id,row.category,row.detail,availability(row.status)]);
+ const summaries=['anchoredReview','chains','openings','boundaries'].map(key=>{
+  const summary=run[key];
+  return summary?[summary.total,summary.checked,summary.retained]:null;
+ });
+ const retainedScope=run.findings.filter(f=>/^(dimension-line:|anchor:|chain:|opening:|boundary:|unsupported:|geometry-unavailable$|boundary-review-unavailable$|anchor-coverage-unbound$|review-incomplete$)/.test(f.code))
+  .map(f=>[f.id,availability(f.status),f.code==='review-incomplete'?[...f.evidence].sort():null])
+  .sort(([a],[b])=>a.localeCompare(b));
+ return JSON.stringify([matrix,summaries,retainedScope]);
+}
+let reviewBaselineGeneration=0;
+function showReviewComparison(runs,index,context){
+ const controls=$('review-baseline-controls'),select=$('review-baseline'),output=$('review-comparison');
+ const clear=()=>{
+  controls.hidden=true;
+  select.replaceChildren();
+  select.value='';
+  select.onchange=null;
+  output.textContent='';
+ };
+ clear();
+ const current=runs[index];
+ if(!current)return;
+ // Imported legacy runs may lack binding. Explicit foreign bindings are ineligible.
+ const eligible=run=>run.projectId===undefined||run.projectId===context.projectId;
+ if(!eligible(current)){
+  output.textContent='Comparison unavailable for a saved run bound to another project.';
+  return;
+ }
+ if(index===0){
+  output.textContent='First saved run. No earlier comparison.';
+  return;
+ }
+ const earlier=runs.slice(0,index).map((run,i)=>({run,i})).filter(({run})=>eligible(run));
+ if(!earlier.length){
+  output.textContent='No eligible earlier run in this project history.';
+  return;
+ }
+ const project=state,orderedRuns=runs.slice(),generation=++reviewBaselineGeneration;
+ const choices=new Map();
+ for(const {run,i} of earlier){
+  const option=document.createElement('option');
+  option.value=generation+'-'+i;
+  option.textContent=reviewRunLabel(run);
+  select.append(option);
+  choices.set(option.value,run);
+ }
+ controls.hidden=false;
+ const draw=()=>{
+  const baseline=choices.get(select.value);
+  if(!baseline||!eligible(baseline)||!eligible(current)){
+   select.value='';
+   output.textContent='Choose an eligible earlier saved run to compare.';
+   return;
+  }
+  const limits=[];
+  if(!baseline.projectId||!baseline.stateToken||!current.projectId||!current.stateToken)limits.push('missing project or state binding in legacy evidence');
+  if(baseline.sourceHash!==current.sourceHash)limits.push('source changed');
+  if(baseline.checkerVersion!==current.checkerVersion)limits.push('checker changed');
+  if(reviewCoverageScope(baseline)!==reviewCoverageScope(current))limits.push('recorded coverage changed');
+  const comparison=ConsistencyReview.compareReports(baseline,current);
+  output.textContent='Baseline '+reviewRunLabel(baseline)+' → Selected run '+reviewRunLabel(current)+'. '+
+   comparison.added.length+' added, '+comparison.removed.length+' removed, '+comparison.changed.length+' changed, '+comparison.unchanged.length+' unchanged. '+
+   (limits.length?'Limited comparability ('+limits.join(', ')+'). ':'')+'A removed finding alone does not establish a correction.';
+ };
+ select.onchange=function changeBaseline(){
+  if(select.onchange!==changeBaseline||!$('check-dialog').open)return;
+  if(state!==project||state.projectId!==context.projectId||state.stateToken!==context.stateToken||
+   state.consistencyReports!==runs||runs.length!==orderedRuns.length||runs.some((run,i)=>run!==orderedRuns[i])||
+   $('saved-review').value!==String(index)){
+   clear();
+   return;
+  }
+  draw();
+ };
+ select.value=generation+'-'+(index-1);
+ draw();
+}
 function showSavedReview(selectEvidence=false){
  const runs=state.consistencyReports||[],context=reviewContext(),summary=ConsistencyReview.summarizeReadiness(runs,context);
  const coverageLabel=id=>({'schematic-geometry':'Schematic geometry','dimension-line-scale':'Dimension annotation scale','anchored-dimension-chains':'Selected endpoint spans','dimension-chain-totals':'Selected dimension-chain totals','opening-jamb-bindings':'Selected opening endpoint associations','declared-boundary-rings':'Explicit declared schematic rings only','rooms-openings-doors':'Rooms, openings and doors','source-notation':'Source notation','as-built-survey':'Physical survey','structural-regulatory':'Structural and regulatory review'})[id]||id;
@@ -624,10 +706,12 @@ function showSavedReview(selectEvidence=false){
   pending.append(item);
  }
  if(selectEvidence===true)$('saved-review').value=String(summary.index);
- const index=$('saved-review').value===''?-1:Number($('saved-review').value),r=runs[index];
+ const selectedRun=$('saved-review').value;
+ const index=/^(0|[1-9]\d*)$/.test(selectedRun)?Number(selectedRun):-1,r=runs[index];
+ showReviewComparison(runs,index,context);
  $('export-review').disabled=!r;
  if(!r){
-  for(const id of ['review-status','check-results','review-comparison','review-findings'])$(id).replaceChildren();
+  for(const id of ['review-status','check-results','review-findings'])$(id).replaceChildren();
   return;
  }
  const stale=ConsistencyReview.isStale(r,context),olderChecker=r.checkerVersion!==ConsistencyReview.CHECKER_VERSION;
@@ -635,11 +719,10 @@ function showSavedReview(selectEvidence=false){
   stale?'STALE — rerun for current state':!r.projectId||!r.stateToken?'Project or state identity missing — recorded fields match':'Current checker and state';
  $('review-status').textContent=r.revision+' · '+r.runAt+' · '+r.checkerVersion+' · '+r.status.toUpperCase()+' · '+selectedStatus;
  $('check-results').textContent=r.coverage.map(c=>c.status.toUpperCase()+' · '+coverageLabel(c.id)+' — '+c.detail).join('\n\n')+'\n\n'+r.findings.filter(f=>f.expected!==null).map(f=>f.code+': measured '+f.measured+'; expected '+f.expected+' '+(f.unit||'')).join('\n');
- const comparison=index>0?ConsistencyReview.compareReports(runs[index-1],r):null;$('review-comparison').textContent=comparison?'Compared with previous saved run: '+comparison.added.length+' added, '+comparison.removed.length+' removed, '+comparison.changed.length+' changed, '+comparison.unchanged.length+' unchanged. Removed findings are not proof of a correction if coverage or source changed.':'First saved run; no earlier comparison.';
  const list=$('review-findings');list.replaceChildren();if(!r.findings.length)list.textContent='No findings from the supported schematic checks. See unchecked coverage below.';
  const entries=inventory();for(const finding of r.findings){const boundary=finding.code.startsWith('boundary:')&&r.boundaries?ConsistencyReview.boundaryDetails(finding,r):null,row=document.createElement('div'),text=document.createElement('span');text.textContent=finding.status.toUpperCase()+' · '+(boundary?'Declared schematic boundary · '+boundary.declaration.intent+' · '+boundary.code:finding.code.startsWith('anchor:')?'Source-anchored span':finding.code.startsWith('chain:')?'Source dimension-chain total':finding.code.startsWith('opening:')?'Opening endpoint association':finding.code)+(finding.affectedIds.length?' · '+finding.affectedIds.join(', '):'')+(finding.expected!==null?(finding.code.startsWith('opening:')?' · maximum jamb gap '+(finding.measured===null?'unavailable':finding.measured)+'; numerical target '+finding.expected+' drawing units':' · measured '+(finding.measured===null?'unavailable':finding.measured)+'; declared '+finding.expected+' '+(finding.unit||'')):'')+(finding.code==='review-incomplete'?' — '+finding.evidence.join(' · '):'');row.append(text);if(finding.evidence.length){const details=document.createElement('details'),summary=document.createElement('summary'),pre=document.createElement('pre');summary.textContent='Source evidence and limitations';pre.textContent=boundary?['Explicit declarations only; no room discovery, area or physical enclosure claim.','Declaration: '+boundary.declaration.id,'Intent: '+boundary.declaration.intent,'Source at declaration: '+boundary.declaration.sourceHashAtCreation,'Frame: '+boundary.declaration.frameId,'Resolved edges: '+boundary.resolvedEdges.length+' / '+boundary.declaration.edges.length,'Known numerical violations: '+boundary.knownViolationCount,...boundary.unknownReasons.map(reason=>'Unknown: '+reason),...boundary.violations.map(v=>v.code+' · edges '+v.edgeIndices.join(', ')+' · '+v.segmentIds.join(', ')),...(boundary.violationsTruncated?['Violation list sampled at 96 entries; total known numerical violations: '+boundary.knownViolationCount]:[]),...boundary.upstream.unsupportedSample.map(reason=>'Unsupported: '+reason),'Unsupported source findings: '+(boundary.upstream.unsupportedCount??'unavailable')].join('\n'):finding.evidence.join('\n');details.append(summary,pre);row.append(details);}const refs=boundary?boundary.resolvedEdges.map(edge=>{const candidates=entries.filter(e=>e.kind==='base'&&(e.id===edge.segmentId||edge.segmentId.startsWith(e.id+':')));return candidates.length===1?candidates[0].ref:null;}).filter(Boolean):finding.affectedIds.map(id=>entries.find(e=>e.id===id||e.kind==='base'&&id.startsWith(e.id+':'))?.ref).filter(Boolean);if(refs.length){const button=document.createElement('button');button.className='button mini';button.textContent='Highlight';button.disabled=stale;button.onclick=()=>{if(ConsistencyReview.isStale(r,reviewContext())){showSavedReview();return;}selectedRefs=new Set(refs);selected=null;render();$('check-dialog').close();$('layer-items').open=true;};row.append(button);}list.append(row);}
 }
-function reviewOptions(){const box=$('saved-review');box.replaceChildren();(state.consistencyReports||[]).forEach((r,i)=>{const option=document.createElement('option');option.value=i;option.textContent=r.revision+' · '+r.runAt+' · '+r.checkerVersion;box.append(option);});showSavedReview(true);}
+function reviewOptions(){const box=$('saved-review');box.replaceChildren();(state.consistencyReports||[]).forEach((r,i)=>{const option=document.createElement('option');option.value=i;option.textContent=reviewRunLabel(r);box.append(option);});showSavedReview(true);}
 function runConsistencyReview(onDisplayFailure=notify){
  try{
   const geometryReport=report();
