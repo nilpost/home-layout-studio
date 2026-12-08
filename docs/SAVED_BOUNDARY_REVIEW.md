@@ -32,3 +32,13 @@ Verification includes the full 50-command suite, independent replay/tamper revie
 fabricated native save/export/import/comparison/highlight acceptance. Historical saved
 reports remain unchanged and cannot highlight stale references. Actual household
 browser acceptance is separately gated; generic tests do not certify physical facts.
+
+
+Opening Project consistency review shows a read-only readiness summary based on the
+saved run for the current project, revision, source, state token and checker. Use
+**Run current revision** to collect fresh evidence. The summary displays finding and
+coverage counts, pending checks and historical checker scope. Legacy reports with
+missing project or state identity cannot establish exact readiness. Their existing
+highlight and export rules use the saved checker and recorded bindings. Passing the declared
+schematic checks leaves source notation, physical survey and professional review open.
+Private backups and report exports remain available with unresolved findings.

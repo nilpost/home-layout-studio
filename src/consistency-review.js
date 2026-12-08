@@ -298,7 +298,31 @@ function validateReports(reports){
  }
  return JSON.parse(JSON.stringify(reports));
 }
-function isStale(report,{revision,sourceHash,projectId,stateToken}={}){validateReports([report]);need(text(revision,200)&&text(sourceHash,200),'current revision and source hash required');return report.checkerVersion!==CHECKER_VERSION||report.revision!==revision||report.sourceHash!==sourceHash||['projectId','stateToken'].some(k=>Object.hasOwn(report,k)&&report[k]!==({projectId,stateToken})[k]);}
+function staleBinding(report,{revision,sourceHash,projectId,stateToken}={}){
+ need(text(revision,200)&&text(sourceHash,200),'current revision and source hash required');
+ return report.revision!==revision||report.sourceHash!==sourceHash||['projectId','stateToken'].some(k=>Object.hasOwn(report,k)&&report[k]!==({projectId,stateToken})[k]);
+}
+function isStale(report,context){validateReports([report]);return staleBinding(report,context)||report.checkerVersion!==CHECKER_VERSION;}
+function summarizeReadiness(runs,context){
+ if(!runs.length)return {status:'none',index:-1};
+ // An exact match can reappear after Undo, with newer runs still in history.
+ const currentIndex=runs.findLastIndex(run=>run.schemaVersion===SCHEMA_VERSION&&run.checkerVersion===CHECKER_VERSION&&
+  run.projectId&&run.stateToken&&!staleBinding(run,context));
+ const index=currentIndex<0?runs.length-1:currentIndex,run=runs[index],contract=contractFor(run.checkerVersion);
+ if(run.schemaVersion!==SCHEMA_VERSION||!contract)return {status:'unsupported',index};
+ const [report]=validateReports([run]);
+ const unbound=(!report.projectId||!report.stateToken)&&!staleBinding(report,context);
+ const counts=rows=>Object.fromEntries(STATUSES.map(status=>[status,rows.filter(row=>row.status===status).length]));
+ const findings=counts(report.findings),coverage=counts(report.coverage);
+ const declared=report.coverage.filter(row=>row.category==='automated-geometry'&&row.id!=='rooms-openings-doors'&&
+  (row.id!=='anchored-dimension-chains'||contract.anchors));
+ const complete=declared.every(row=>row.status==='pass')&&report.findings.every(finding=>finding.status==='pass');
+ return {
+  status:unbound?'unbound':currentIndex<0?'stale':complete?'declared-scope-checked':'incomplete',
+  index,checkerVersion:report.checkerVersion,revision:report.revision,sourceHash:report.sourceHash,runAt:report.runAt,
+  findings,coverage,pending:report.coverage.filter(row=>row.status!=='pass')
+ };
+}
 function signature(f){return JSON.stringify(Object.keys(f).sort().map(k=>[k,k==='affectedIds'?[...f[k]].sort():f[k]]));}
 function compareReports(previous,current){
  [previous,current]=validateReports([previous,current]);
@@ -309,5 +333,5 @@ function compareReports(previous,current){
  }
  return result;
 }
-root.ConsistencyReview={SCHEMA_VERSION,CHECKER_VERSION,createReport,validateReports,isStale,compareReports,boundaryDetails};
+root.ConsistencyReview={SCHEMA_VERSION,CHECKER_VERSION,createReport,validateReports,isStale,summarizeReadiness,compareReports,boundaryDetails};
 })(typeof window==='undefined'?globalThis:window);
