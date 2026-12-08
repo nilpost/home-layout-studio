@@ -23,6 +23,38 @@ Choose Work within that project for repo and architecture tasks. In ChatGPT-host
 
 Select and verify an identity provider before implementation; none is configured. Map verified identity to server-side project membership. A product login must not imply access to provider chats or Projects. Server-owned data access and ACLs are mandatory. Do not hardcode usernames, emails, addresses, bearer tokens, project IDs, or API keys into frontend bundles.
 
+### Local project service boundary
+
+HLS-103 and HLS-105 have a server-only regression slice in
+`server/project-boundary.mjs` and `server/local-project-store.mjs`. Run
+`node tests/project-boundary.mjs` or `npm test`. The test harness alone seeds
+fabricated sessions and injects its clock. Keep both modules out of hosted static builds.
+
+Every operation resolves the opaque session and checks current membership in the
+same transaction. Viewers can read, editors can also save, and owners manage sharing
+and can create, read and restore backups. The service preserves the last owner.
+Direct handles resolve through the store and nested reads also check the requested
+project. Revocation applies to subsequent requests. Recipients retain copies already
+downloaded.
+
+The service accepts a narrow snapshot of project-scoped resource references and a
+display revision. A save can include new immutable resources. It validates the
+reference graph, including asset links, and appends a revision with a fresh head and
+server-supplied actor and time. Save and restore both require the expected head.
+Asset note and manual URIs remain inert. The local backup contains the revision and
+its referenced media. Restore takes a stored same-project backup handle and checks
+that the referenced resources are still available. The backup bytes use Node's V8
+serialization for this exercise. Browser import compatibility and full plan or SVG
+validation remain separate work.
+
+The adapter copies in-memory state and publishes a complete transaction in one
+process. Durable recovery, multi-worker atomicity, authentication and session
+transport, HTTPS, encrypted storage, invitation delivery, and editor conflict
+handling remain unverified. Select the identity, hosting, and storage arrangements
+before integration. Any persistent adapter must pass equivalent authorization and
+atomicity tests across workers and demonstrate recovery. See the deployment gates
+in [BACKLOG.md](BACKLOG.md).
+
 ## 5. Roadmap
 
 - Phase 0 (in archive): generic static frontend, local private import/export, annotation and manual handoff.
