@@ -6,6 +6,12 @@ import '../src/consistency-review.js';
 import '../src/review-history.js';
 
 const app=fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
+const svgReaderStart=app.indexOf('let architecturalSvgReadGeneration=');
+const svgReaderEnd=app.indexOf('function fileText(',svgReaderStart);
+function installSvgReader(context){
+ const policy=app.match(/^function roomPolicySnapshot\(\).*$/m)[0];
+ vm.runInContext(policy+'\n'+app.slice(svgReaderStart,svgReaderEnd),context);
+}
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 function production(name){
  const lines=app.split('\n');
@@ -62,7 +68,6 @@ const c=vm.createContext({
  assertSourceLocks(){},safeSVG:svg=>svg,parseVB:()=>[0,0,10,10],sourceWithIds:svg=>svg,editableNodes:()=>[{id:'fabricated-wall'}],
  DOMParser:class{parseFromString(svg){return svg;}},
  XMLSerializer:class{serializeToString(svg){return svg;}},
- fileText:(_input,callback)=>callback(replacementSvg),
  photoLoad:key=>media.get(key),photoStore:(key,data)=>media.set(key,data),
  download:(name,blob)=>downloads.push({name,blob}),
  localStorage:{setItem(){if(quotaFailure)throw Error('Fixture quota exceeded');writes++;}}
@@ -77,7 +82,7 @@ vm.runInContext(`function clone(value){return JSON.parse(JSON.stringify(value));
 function report(){
  return {segments:1,walls:1,fixtures:0,issues:[{code:'wall-crossing',ids:['fabricated-wall'],evidence:['Fabricated source span']}],unsupported:['Fabricated unsupported curve']};
 }`,c);
-const functions=['sourceHash','reviewContext','showSavedReview','reviewOptions','runConsistencyReview','validate','wireConsistencyReview','notify','saveLocal','jsonExport','mutate','validProject','validatePhotos','render','normalizedLayers','importJSON','readProjectFile'];
+const functions=['sourceHash','reviewContext','showSavedReview','reviewOptions','runConsistencyReview','reportAppliedSourceEdit','validate','wireConsistencyReview','notify','saveLocal','jsonExport','mutate','validProject','validatePhotos','render','normalizedLayers','importJSON','readProjectFile'];
 vm.runInContext(functions.map(production).join('\n'),c);
 const svgHandlerStart=app.indexOf("$('svg-file').onchange=");
 const svgHandlerEnd=app.indexOf(";$('handoff')",svgHandlerStart);
@@ -119,10 +124,11 @@ get('saved-review').onchange();
 assert.match(get('review-status').textContent,/STALE/);
 assert.match(get('review-readiness').textContent,/Current saved evidence/,'Browsing history must leave the current summary attached to current evidence');
 
-get('svg-file').onchange();
+installSvgReader(c);
+get('svg-file').files=[{text:()=>replacementSvg}];
+await get('svg-file').onchange();
 assert.equal(c.state.baseSvg,replacementSvg);
-assert.match(get('review-readiness').textContent,/stale/);
-get('rerun-review').onclick();
+assert.match(get('review-readiness').textContent,/Current saved evidence/);
 get('export-review').onclick();
 assert.deepEqual(JSON.parse(await downloads.at(-1).blob.text()),{report:clone(c.state.consistencyReports.at(-1)),staleAtExport:false});
 const beforeBackup=downloads.length;
