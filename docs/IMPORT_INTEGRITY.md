@@ -33,3 +33,14 @@ This preflight is not a cross-store transaction or image-decoder certification. 
 storage failure, concurrent-state rejection or crash can still leave unreferenced newly
 written media; the live project remains protected by its existing guards. Automatic
 cleanup and full media transaction handling require separate review.
+
+## Project file selection
+
+Selecting a project backup captures the current project and supersedes any earlier
+project file selection. A delayed read cannot replace a newer selection, even if
+the newer file fails to load. If the project changes while the selected file is
+being read or its media is being stored, the import stops and asks the user to retry.
+
+An obsolete import cannot replace the project, add an undo entry, or report success
+or failure for an older file. A media write already in progress can finish. The
+existing boundary for unreferenced media still applies.
