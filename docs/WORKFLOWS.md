@@ -19,6 +19,7 @@ service. Private content remains on the current device until deliberate export/t
 | Source dimension chains | Review dimension chains; ordered saved span bindings and separate overall total | Single horizontal/vertical chain; explicit existing tolerance; verified inputs required for pass/fail |
 | Declared-ring metrics | Boundary review transient area/perimeter preview | Supported current integer schematic rings only; drawing units, no physical conversion or saved metric coverage |
 | Consistency review | Review consistency, saved runs, rerun, comparisons, highlights | Stale runs cannot highlight; unknown/not-checked coverage is explicit |
+| Selected overlay correction | Author selected overlay correction beside Revision instructions, then Preview adjustment / Apply or Cancel | One visible, unlocked furniture, box, arrow or paint overlay; explicit numeric values in drawing units |
 | Portable agent work | Review corrections handoff / Review agent correction, including standalone line/path source requests | Deliberate private file/text transfer; version 1 contract; user reviews before Apply |
 | Undo/history | Undo, Redo, View change history | Same-project review evidence retained; history capacity rejects further audit-producing edits atomically |
 | Deliverable export | Export SVG / JSON / private consistency report | Exports include private content; they are not publication actions |
@@ -33,6 +34,21 @@ validation, asynchronous races, project identity, undo, locks and exact overlay 
 Manual browser acceptance covers the connected controls and backup round trip. Tests do
 not establish physical layout accuracy, structural safety, code compliance or actual
 Codex/Claude service integration.
+
+To author a correction in the editor, select one overlay and choose **Author selected
+overlay correction**. The form names the overlay and shows its stable reference.
+Enter the coordinates or dimensions to change. Blank fields keep their current values,
+and zero is a valid entry. Revision instructions remain context for the handoff.
+Preview opens the shared before/after review. Cancel discards approval. Apply saves
+one undoable adjustment with a before/after audit entry and then runs consistency
+review. The editor reports separately if the adjustment saved and the review failed
+to save. Reopen the form if the project, source or selected overlay changes.
+
+The fabricated production-handler tests cover a zero/decimal box preview, Cancel,
+Apply, Undo/Redo, stale identity and selection, file-read supersession, storage
+retry and post-commit report failure. Native focus and chooser behavior, XML
+serialization and the clean-browser JSON/IndexedDB round trip remain in the
+separate browser acceptance pass.
 
 A selected furniture/box overlay also exposes one center-based uniform-scale canvas
 handle. Dragging changes only the ghost; release prepares the shared proposal. Apply
