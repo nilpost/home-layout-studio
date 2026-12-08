@@ -18,21 +18,118 @@ const clone=v=>JSON.parse(JSON.stringify(v));
 function code(name){const start=app.search(new RegExp('^(?:async )?function '+name+'\\(','m'));assert.ok(start>=0,'Missing '+name);const end=app.indexOf('\n',start),line=app.slice(start,end);return line.endsWith('{')?app.slice(start,app.indexOf('\n}',start)+2):line;}
 class Element{
  constructor(){this.value='';this.textContent='';this.hidden=false;this.disabled=false;this.children=[];this.dataset={};}
- replaceChildren(...children){this.children=children;}append(...children){this.children.push(...children);}showModal(){}close(){}addEventListener(){}click(){this.onclick?.();}
+ replaceChildren(...children){this.children=children;}append(...children){this.children.push(...children);}showModal(){this.open=true;}close(){this.open=false;}addEventListener(){}click(){this.onclick?.();}
 }
 const fixture=()=>({schemaVersion:1,projectId:'project-a',stateToken:'state-a',name:'Fabricated project',revision:'v0',baseSvg:'<svg/>',viewBox:[0,0,100,100],items:[{id:'box-a',kind:'rect',x:0,y:0,w:10,h:10}],comments:[],photos:[],original:null,objectSettings:{},assets:[],consistencyReports:[],changeLog:[],note:'',nextId:1,layers:{base:true,photos:true}});
 function context(){
  const elements=new Map(),get=id=>{if(!elements.has(id))elements.set(id,new Element());return elements.get(id);};let saves=0;
- const c=vm.createContext({state:fixture(),clone,crypto:webcrypto,URL,Blob,Date,Set,Map,history:[],future:[],selectedRefs:new Set(['item:box-a']),editingAssetId:null,assetExpected:null,assetDraftLinks:[],pendingAssetImport:null,assetDraftMaintenance:[],assetDraftIssues:[],assetActivityDirty:false,assetInitialFields:{},selected:null,zoom:1,$:get,document:{createElement:()=>new Element()},AssetRecords,MeasurementAnchors,MeasurementChains,OpeningBindings,OverlayFootprint,ItemAdjustments,LayerItems,ReviewHistory,ConsistencyReview,OriginalOverlay:{validate(){}},validatePhotos(){},assertSourceLocks(){},render(){},saveLocal:()=>saves++,notify:text=>get('message').textContent=text,cancelLandmarkMatch(){},fileText(){},download(){},DOMParser:class{parseFromString(){return {}; }},editableNodes:()=>[{id:'stable'}],safeSVG:s=>s,sourceWithIds:s=>s,XMLSerializer:class{serializeToString=s=>s;},parseVB:()=>[0,0,100,100],normalizedLayers:l=>l});
+ const c=vm.createContext({state:fixture(),clone,crypto:webcrypto,URL,Blob,Date,Set,Map,history:[],future:[],selectedRefs:new Set(['item:box-a']),editingAssetId:null,assetExpected:null,assetDraftLinks:[],pendingAssetImport:null,assetImportRead:null,assetDraftMaintenance:[],assetDraftIssues:[],assetDraftSources:[],assetActivityDirty:false,assetInitialFields:{},selected:null,zoom:1,$:get,document:{createElement:()=>new Element()},AssetRecords,MeasurementAnchors,MeasurementChains,OpeningBindings,OverlayFootprint,ItemAdjustments,LayerItems,ReviewHistory,ConsistencyReview,OriginalOverlay:{validate(){}},validatePhotos(){},assertSourceLocks(){},render(){},saveLocal:()=>saves++,notify:text=>get('message').textContent=text,cancelLandmarkMatch(){},download(){},DOMParser:class{parseFromString(){return {}; }},editableNodes:()=>[{id:'stable'}],safeSVG:s=>s,sourceWithIds:s=>s,XMLSerializer:class{serializeToString=s=>s;},parseVB:()=>[0,0,100,100],normalizedLayers:l=>l});
  c.inventory=()=>c.state.items.map(i=>({ref:'item:'+i.id,id:i.id,name:'Fabricated box'}));
  c.recordChange=(...args)=>ReviewHistory.recordChange(c.state,...args);
  c.saves=()=>saves;
- for(const name of ['remember','restoreSnapshot','validProject','mutate','assetContext','assertAssetContext','assetNotice','showAssetLinks','assetProvenanceText','renderAssetActivity','setAssetActivityDraft','addAssetMaintenance','removeAssetMaintenance','addAssetIssue','changeAssetIssue','showAssetForm','refreshAssets','saveAssetDraft','stageAssetImport','wireAssets','jsonExport','importJSON'])vm.runInContext(code(name),c);
+ for(const name of ['remember','restoreSnapshot','validProject','mutate','assetContext','assertAssetContext','assetNotice','showAssetLinks','assetProvenanceText','renderAssetActivity','setAssetActivityDraft','addAssetMaintenance','removeAssetMaintenance','addAssetIssue','changeAssetIssue','showAssetForm','refreshAssets','saveAssetDraft','clearAssetImport','matchesAssetImportProject','readAssetFile','stageAssetImport','fileText','wireAssets','jsonExport','importJSON'])vm.runInContext(code(name),c);
  for(const name of ['undo','redo']){const body=app.match(new RegExp("\\$\\('"+name+"'\\)\\.onclick=\\(\\)=>\\{(.*?)\\};",'s'))?.[1];assert.ok(body);vm.runInContext('function '+name+'(){'+body+'}',c);}
  c.wireAssets();return c;
 }
 const importedRecord=()=>AssetRecords.validate([{id:'asset-a',projectId:'project-a',name:'Fabricated appliance',model:'Source model',linkedRefs:['item:box-a','photo:missing'],sources:[{id:'source-a',kind:'manual',label:'Fabricated manual',uri:'https://example.invalid/manual',status:'available-at-import',importedAt:'2026-01-01T00:00:00Z'}],provenance:{model:{authority:'imported-source',sourceId:'source-a'}},maintenance:[{id:'maintenance-a',kind:'history',text:'Fabricated maintenance'}],issues:[{id:'issue-a',status:'open',text:'Fabricated issue'}]}],{projectId:'project-a'})[0];
 const payload=record=>JSON.stringify({assetSchemaVersion:1,projectId:'project-a',assets:[record]});
+
+async function selectFile(c,file){
+ const input=c.$('asset-import-file');
+ input.files=file?[file]:[];
+ input.value=file?'synthetic.json':'';
+ return input.onchange();
+}
+function deferredSelection(c){
+ let resolve,reject;
+ const text=new Promise((ok,fail)=>{resolve=ok;reject=fail;});
+ const completion=selectFile(c,{text:()=>text});
+ return {
+  async finish(record=importedRecord()){resolve(payload(record));await completion;},
+  async fail(message){reject(Error(message));await completion;}
+ };
+}
+function openAssets(){const c=context();c.$('manage-assets').click();return c;}
+const newerRecord=()=>({...importedRecord(),id:'asset-b',name:'Second synthetic asset'});
+const pointsTo=(c,record)=>assert.equal(c.pendingAssetImport?.assets.at(-1)?.id,record.id);
+const hasNoApproval=c=>{
+ assert.equal(c.pendingAssetImport,null);
+ assert.equal(c.$('asset-import-preview').hidden,true);
+};
+const chooserCases={
+ async 'B finishes before A'(){
+  const c=openAssets(),a=deferredSelection(c),b=deferredSelection(c);
+  await b.finish(newerRecord());await a.finish();pointsTo(c,newerRecord());
+ },
+ async 'stale A error after B'(){
+  const c=openAssets(),a=deferredSelection(c),b=deferredSelection(c);
+  await b.finish(newerRecord());await a.fail('obsolete failure');pointsTo(c,newerRecord());
+  assert.equal(c.$('asset-message').textContent,'');assert.equal(c.$('message').textContent,'');
+ },
+ async 'newer failure retires A'(){
+  const c=openAssets(),a=deferredSelection(c),b=deferredSelection(c);
+  await b.fail('current failure');await a.finish();hasNoApproval(c);
+  assert.equal(c.$('asset-message').textContent,'current failure');
+ },
+ async 'same-project in-place edit'(){
+  const c=openAssets(),a=deferredSelection(c);c.state.note='Intervening edit';
+  await a.finish();hasNoApproval(c);
+ },
+ async 'same-project token change'(){
+  const c=openAssets(),a=deferredSelection(c);c.state.stateToken='intervening-token';
+  await a.finish();hasNoApproval(c);
+ },
+ async 'equal-JSON project replacement'(){
+  const c=openAssets(),a=deferredSelection(c);c.state=clone(c.state);
+  await a.finish();hasNoApproval(c);
+ },
+ async 'Cancel retires a pending read'(){
+  const c=openAssets();c.$('asset-name').value='Existing manual draft';
+  const a=deferredSelection(c);c.$('asset-import-cancel').click();
+  await a.finish();hasNoApproval(c);assert.equal(c.$('asset-name').value,'Existing manual draft');
+ },
+ async 'Escape retires a pending read'(){
+  const c=openAssets(),a=deferredSelection(c),dialog=c.$('assets-dialog');
+  dialog.oncancel();dialog.close();dialog.onclose?.();await a.finish();hasNoApproval(c);
+ },
+ async 'Close button retires a pending read'(){
+  const c=openAssets(),a=deferredSelection(c);c.$('assets-close').click();
+  await a.finish();hasNoApproval(c);
+ },
+ async 'native close blocks settlement before close event'(){
+  const c=openAssets(),a=deferredSelection(c),dialog=c.$('assets-dialog');
+  dialog.close();await a.finish();hasNoApproval(c);dialog.onclose?.();
+ },
+ async 'native close blocks Apply before close event'(){
+  const c=openAssets(),a=deferredSelection(c);await a.finish();c.$('assets-dialog').close();
+  c.$('asset-import-apply').click();assert.equal(c.state.assets.length,0);
+  c.$('assets-dialog').onclose?.();hasNoApproval(c);
+ },
+ async 'queued close preserves the reopened review'(){
+  const c=openAssets(),a=deferredSelection(c),dialog=c.$('assets-dialog');dialog.close();
+  c.$('manage-assets').click();const b=deferredSelection(c);await b.finish(newerRecord());
+  dialog.onclose?.();await a.finish();pointsTo(c,newerRecord());
+ },
+ async 'new manual draft and reopen retire old success and error'(){
+  const c=openAssets(),a=deferredSelection(c);
+  c.$('asset-name').value='Unsaved synthetic draft';c.$('asset-form').oninput?.();
+  await a.finish();hasNoApproval(c);assert.equal(c.$('asset-name').value,'Unsaved synthetic draft');
+  const b=deferredSelection(c);c.$('manage-assets').click();await b.fail('old read failure');
+  hasNoApproval(c);assert.equal(c.$('asset-message').textContent,'');assert.equal(c.$('message').textContent,'');
+ },
+ async 'replacement revokes old Apply immediately and no-file preserves review'(){
+  const c=openAssets(),a=deferredSelection(c);await a.finish();
+  await selectFile(c);pointsTo(c,importedRecord());
+  const b=deferredSelection(c);hasNoApproval(c);c.$('asset-import-apply').click();
+  assert.equal(c.state.assets.length,0);assert.equal(c.history.length,0);
+  await selectFile(c);await b.finish(newerRecord());pointsTo(c,newerRecord());
+ }
+};
+const failures=[];
+for(const [name,run] of Object.entries(chooserCases)){
+ try{await run();}catch(error){failures.push(name);console.error('FAIL:',name,'—',error.message.split('\n')[0]);}
+}
+assert.deepEqual(failures,[],'Production asset chooser ownership');
 
 {
  const c=context();c.showAssetForm();c.$('asset-name').value='Created appliance';c.assetDraftLinks=['item:box-a'];c.saveAssetDraft();
@@ -52,16 +149,17 @@ const payload=record=>JSON.stringify({assetSchemaVersion:1,projectId:'project-a'
  const before=JSON.stringify(c.state),saved=c.saves();c.saveAssetDraft();assert.equal(JSON.stringify(c.state),before);assert.equal(c.history.length,0);assert.equal(c.saves(),saved);assert.match(c.$('asset-message').textContent,/history|cancelled|full/i);
 }
 {
- const c=context(),record=importedRecord(),before=JSON.stringify(c.state);c.showAssetForm();c.stageAssetImport(payload(record));
- assert.equal(JSON.stringify(c.state),before,'Import preview has no committed effects');assert.ok(c.pendingAssetImport.findings.some(f=>f.code==='missing-item-reference'));assert.equal(c.$('asset-import-preview').hidden,false);
+ const c=openAssets(),record=importedRecord(),original=[newerRecord()];c.state.assets=clone(original);
+ const before=JSON.stringify(c.state),saved=c.saves();await selectFile(c,{text:async()=>payload(record)});
+ assert.equal(JSON.stringify(c.state),before,'Import preview has no committed effects');assert.equal(c.history.length,0);assert.equal(c.saves(),saved);assert.ok(c.pendingAssetImport.findings.some(f=>f.code==='missing-item-reference'));assert.equal(c.$('asset-import-preview').hidden,false);
  c.$('asset-import-cancel').click();assert.equal(c.pendingAssetImport,null);assert.equal(JSON.stringify(c.state),before);
- c.stageAssetImport(payload(record));c.$('asset-import-apply').click();assert.deepEqual(clone(c.state.assets),[record]);assert.equal(c.history.length,1);assert.equal(c.state.changeLog.at(-1).type,'asset-import');
- c.undo();assert.equal(c.state.assets.length,0);c.redo();assert.deepEqual(clone(c.state.assets),[record]);
- const imported=JSON.stringify(c.state);c.stageAssetImport(payload(record));assert.equal(c.pendingAssetImport,null);assert.match(c.$('asset-message').textContent,/replace/i);assert.equal(JSON.stringify(c.state),imported);
+ await selectFile(c,{text:async()=>payload(record)});c.$('asset-import-apply').click();c.$('asset-import-apply').click();assert.deepEqual(clone(c.state.assets),[...original,record]);assert.equal(c.history.length,1);assert.equal(c.state.changeLog.at(-1).type,'asset-import');
+ c.undo();assert.deepEqual(clone(c.state.assets),original);c.redo();assert.deepEqual(clone(c.state.assets),[...original,record]);
+ const imported=JSON.stringify(c.state);await selectFile(c,{text:async()=>payload(record)});assert.equal(c.pendingAssetImport,null);assert.match(c.$('asset-message').textContent,/replace/i);assert.equal(JSON.stringify(c.state),imported);
 }
 {
- const c=context();c.stageAssetImport(payload(importedRecord()));c.state.stateToken='new-state';const before=JSON.stringify(c.state);c.$('asset-import-apply').click();assert.equal(JSON.stringify(c.state),before);assert.equal(c.history.length,0);assert.match(c.$('asset-message').textContent,/changed/i);
- c.stageAssetImport(JSON.stringify({assetSchemaVersion:1,projectId:'project-foreign',assets:[]}));assert.equal(c.pendingAssetImport,null);assert.match(c.$('asset-message').textContent,/Foreign/);
+ const c=openAssets();await selectFile(c,{text:async()=>payload(importedRecord())});c.state.stateToken='new-state';const before=JSON.stringify(c.state);c.$('asset-import-apply').click();assert.equal(JSON.stringify(c.state),before);assert.equal(c.history.length,0);assert.match(c.$('asset-message').textContent,/changed/i);
+ await selectFile(c,{text:async()=>JSON.stringify({assetSchemaVersion:1,projectId:'project-foreign',assets:[]})});assert.equal(c.pendingAssetImport,null);assert.match(c.$('asset-message').textContent,/Foreign/);
 }
 {
  const c=context(),record=importedRecord();c.state.assets=[record];let backup;c.download=(_name,blob)=>backup=blob;
@@ -122,4 +220,4 @@ const payload=record=>JSON.stringify({assetSchemaVersion:1,projectId:'project-a'
  assert.match(c.assetProvenanceText(null),/No source facts are inferred/);
 }
 
-console.log('PASS: transactional assets, plain-text provenance/source evidence, historical availability, inert references, draft isolation and private backup round trip.');
+console.log('PASS: selected-file asset ownership, transactional assets, plain-text provenance/source evidence, historical availability, inert references, draft isolation and private backup round trip.');

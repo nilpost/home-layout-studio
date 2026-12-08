@@ -453,7 +453,7 @@ function runConsistencyReview(){try{const geometryReport=report();let boundaryRe
 function validate(){if(runConsistencyReview())$('check-dialog').showModal();}
 function wireConsistencyReview(){$('saved-review').onchange=showSavedReview;$('rerun-review').onclick=runConsistencyReview;$('export-review').onclick=()=>{const r=(state.consistencyReports||[])[Number($('saved-review').value)];if(r)download('consistency-review-private.json',new Blob([JSON.stringify({report:r,staleAtExport:ConsistencyReview.isStale(r,reviewContext())},null,2)],{type:'application/json'}));};}
 
-let editingAssetId=null,assetExpected=null,assetDraftLinks=[],pendingAssetImport=null,assetDraftMaintenance=[],assetDraftIssues=[],assetDraftSources=[],assetActivityDirty=false,assetInitialFields={};
+let editingAssetId=null,assetExpected=null,assetDraftLinks=[],pendingAssetImport=null,assetImportRead=null,assetDraftMaintenance=[],assetDraftIssues=[],assetDraftSources=[],assetActivityDirty=false,assetInitialFields={};
 function assetContext(){return {projectId:state.projectId,stateToken:state.stateToken};}
 function assertAssetContext(expected){if(!expected||expected.projectId!==state.projectId||expected.stateToken!==state.stateToken)throw Error('Project changed since asset review. Reopen Project assets before saving.');}
 function assetNotice(text){$('asset-message').textContent=text;}
@@ -509,15 +509,86 @@ function addAssetMaintenance(){try{const text=$('asset-maintenance-text').value.
 function removeAssetMaintenance(id){try{setAssetActivityDraft(assetDraftMaintenance.filter(entry=>entry.id!==id),assetDraftIssues);}catch(e){assetNotice(e.message);}}
 function addAssetIssue(){try{const text=$('asset-issue-text').value.trim();if(!text)throw Error('Enter an issue description before adding it to the draft.');setAssetActivityDraft(assetDraftMaintenance,[...assetDraftIssues,{id:'issue-'+crypto.randomUUID(),text,status:'open',recordedAt:new Date().toISOString()}]);$('asset-issue-text').value='';}catch(e){assetNotice(e.message);}}
 function changeAssetIssue(id,action){try{if(!['resolve','reopen','remove'].includes(action))throw Error('Unsupported issue action.');const issues=action==='remove'?assetDraftIssues.filter(entry=>entry.id!==id):assetDraftIssues.map(entry=>entry.id===id?{...entry,status:action==='resolve'?'resolved':'open'}:entry);setAssetActivityDraft(assetDraftMaintenance,issues);}catch(e){assetNotice(e.message);}}
-function showAssetForm(id=null){editingAssetId=id;pendingAssetImport=null;$('asset-import-preview').hidden=true;$('asset-form').hidden=false;const record=(state.assets||[]).find(a=>a.id===id);assetExpected=assetContext();assetDraftLinks=[...(record?.linkedRefs||[])];assetDraftMaintenance=clone(record?.maintenance||[]);assetDraftIssues=clone(record?.issues||[]);assetDraftSources=[];assetActivityDirty=false;assetInitialFields={};for(const field of ['name','room','manufacturer','model','notes']){const raw=record?.[field]||'';$('asset-'+field).value=raw;assetInitialFields[field]={raw,display:$('asset-'+field).value};}$('asset-source-label').value='';$('asset-source-kind').value='manual';$('asset-source-uri').value='';$('asset-maintenance-kind').value='schedule';$('asset-maintenance-text').value='';$('asset-maintenance-date').value='';$('asset-issue-text').value='';$('asset-delete').disabled=!record;showAssetLinks();renderAssetActivity();$('asset-provenance').textContent=assetProvenanceText(record);assetNotice('');}
+function showAssetForm(id=null){editingAssetId=id;pendingAssetImport=null;$('asset-import-apply').disabled=true;$('asset-import-preview').hidden=true;$('asset-form').hidden=false;const record=(state.assets||[]).find(a=>a.id===id);assetExpected=assetContext();assetDraftLinks=[...(record?.linkedRefs||[])];assetDraftMaintenance=clone(record?.maintenance||[]);assetDraftIssues=clone(record?.issues||[]);assetDraftSources=[];assetActivityDirty=false;assetInitialFields={};for(const field of ['name','room','manufacturer','model','notes']){const raw=record?.[field]||'';$('asset-'+field).value=raw;assetInitialFields[field]={raw,display:$('asset-'+field).value};}$('asset-source-label').value='';$('asset-source-kind').value='manual';$('asset-source-uri').value='';$('asset-maintenance-kind').value='schedule';$('asset-maintenance-text').value='';$('asset-maintenance-date').value='';$('asset-issue-text').value='';$('asset-delete').disabled=!record;showAssetLinks();renderAssetActivity();$('asset-provenance').textContent=assetProvenanceText(record);assetNotice('');}
 function refreshAssets(preferred=null){const box=$('asset-select');box.replaceChildren();const blank=document.createElement('option');blank.value='';blank.textContent='New asset';box.append(blank);for(const asset of state.assets||[]){const option=document.createElement('option');option.value=asset.id;option.textContent=asset.name+(asset.room?' · '+asset.room:'');box.append(option);}box.value=preferred||'';showAssetForm(box.value||null);}
 function saveAssetDraft(){try{assertAssetContext(assetExpected);if($('asset-maintenance-text').value.trim()||$('asset-issue-text').value.trim())throw Error('Add the typed maintenance or issue to the draft, or clear its description, before Save asset.');if($('asset-source-label').value.trim()||$('asset-source-uri').value.trim())throw Error('Add the typed reference to the draft, or clear its label and address, before Save asset.');const patch={linkedRefs:[...assetDraftLinks]};for(const field of ['name','room','manufacturer','model','notes']){const value=$('asset-'+field).value,initial=assetInitialFields[field];patch[field]=initial&&value===initial.display?initial.raw:value;}const current=(state.assets||[]).find(a=>a.id===editingAssetId);if(editingAssetId&&!current)throw Error('Asset no longer exists. Reopen Project assets.');const fields=current?AssetRecords.updateRecord(current,patch):AssetRecords.createRecord({...patch,id:'asset-'+crypto.randomUUID(),projectId:state.projectId});const activity=AssetRecords.updateActivity(fields,{maintenance:assetDraftMaintenance,issues:assetDraftIssues}),next=assetDraftSources.reduce((record,source)=>AssetRecords.appendSource(record,{id:source.id,label:source.label,kind:source.kind,uri:source.uri}),activity);const applied=mutate(()=>{state.assets=[...(state.assets||[]).filter(a=>a.id!==next.id),next];recordChange('asset-record',current?'Updated private asset record and owner-entered activity.':'Created private asset record and owner-entered activity.',[],[{id:'asset:'+next.id,before:current?JSON.stringify(current):null,after:JSON.stringify(next)}]);});if(!applied){assetNotice($('message').textContent);return;}refreshAssets(next.id);assetNotice('Asset saved locally. Undo is available. Source references remain read-only.');}catch(e){assetNotice(e.message);}}
-function stageAssetImport(text){try{if(text.length>2_000_000)throw Error('Asset import exceeds 2 MB.');const result=AssetRecords.stageImport(JSON.parse(text),{projectId:state.projectId,existingAssets:state.assets||[],knownRefs:inventory().map(e=>e.ref),now:new Date().toISOString()});pendingAssetImport={...result,expected:assetContext()};$('asset-form').hidden=true;$('asset-import-preview').hidden=false;$('asset-import-summary').textContent=(result.assets.length-(state.assets||[]).length)+' new asset records; '+result.findings.length+' reference findings. Review before Apply. No source will be fetched.';$('asset-import-findings').textContent=result.findings.length?JSON.stringify(result.findings,null,2):'No missing local item references or reported source issues. Imported source availability is a snapshot, not live verification.';assetNotice('');}catch(e){pendingAssetImport=null;assetNotice(e.message);}}
+function clearAssetImport(){
+ assetImportRead=null;
+ pendingAssetImport=null;
+ $('asset-import-apply').disabled=true;
+ $('asset-import-preview').hidden=true;
+ $('asset-form').hidden=false;
+}
+function matchesAssetImportProject(expected){
+ return state===expected.project&&state.stateToken===expected.token&&JSON.stringify(state)===expected.snapshot;
+}
+async function readAssetFile(input){
+ const file=input.files?.[0];
+ if(!file)return;
+ input.value='';
+ if(!$('assets-dialog').open)return;
+
+ clearAssetImport();
+ assetNotice('');
+ const draft=assetExpected;
+ const expected={project:state,token:state.stateToken,snapshot:JSON.stringify(state)};
+ assetImportRead=expected;
+ const ownsRead=()=>assetImportRead===expected&&assetExpected===draft&&$('assets-dialog').open;
+ try{
+  const text=await file.text();
+  if(!ownsRead())return;
+  if(!matchesAssetImportProject(expected)){
+   assetNotice('Project changed while reading the asset file. Choose it again to review the current project.');
+   return;
+  }
+  stageAssetImport(text,expected);
+ }catch(error){
+  if(ownsRead()&&matchesAssetImportProject(expected))assetNotice(error.message);
+ }finally{
+  if(assetImportRead===expected)assetImportRead=null;
+ }
+}
+function stageAssetImport(text,expected){
+ if(text.length>2_000_000)throw Error('Asset import exceeds 2 MB.');
+ const result=AssetRecords.stageImport(JSON.parse(text),{projectId:state.projectId,existingAssets:state.assets||[],knownRefs:inventory().map(e=>e.ref),now:new Date().toISOString()});
+ pendingAssetImport={...result,expected};
+ $('asset-form').hidden=true;
+ $('asset-import-preview').hidden=false;
+ $('asset-import-apply').disabled=false;
+ $('asset-import-summary').textContent=(result.assets.length-(state.assets||[]).length)+' new asset records; '+result.findings.length+' reference findings. Review before Apply. No source will be fetched.';
+ $('asset-import-findings').textContent=result.findings.length?JSON.stringify(result.findings,null,2):'No missing local item references or reported source issues. Imported source availability is a snapshot, not live verification.';
+ assetNotice('');
+}
 function wireAssets(){
- $('manage-assets').onclick=()=>{refreshAssets();$('assets-dialog').showModal();};$('assets-close').onclick=()=>{$('assets-dialog').close();showAssetForm(editingAssetId);};$('assets-dialog').oncancel=()=>showAssetForm(editingAssetId);$('asset-select').onchange=()=>showAssetForm($('asset-select').value||null);$('asset-new').onclick=()=>{$('asset-select').value='';showAssetForm();};$('asset-cancel').onclick=()=>showAssetForm(editingAssetId);$('asset-save').onclick=saveAssetDraft;$('asset-source-add').onclick=()=>addAssetSource();$('asset-maintenance-add').onclick=addAssetMaintenance;$('asset-issue-add').onclick=addAssetIssue;
+ const dialog=$('assets-dialog'),form=$('asset-form');
+ const resumeManualDraft=()=>{assetImportRead=null;};
+ form.oninput=resumeManualDraft;
+ form.onchange=resumeManualDraft;
+ form.onclick=event=>{if(event.target.closest('button'))resumeManualDraft();};
+ $('manage-assets').onclick=()=>{refreshAssets();dialog.showModal();};
+ $('assets-close').onclick=()=>{showAssetForm(editingAssetId);dialog.close();};
+ dialog.oncancel=()=>showAssetForm(editingAssetId);
+ // A close event can arrive after a new review has opened this dialog.
+ dialog.onclose=()=>{if(!dialog.open)clearAssetImport();};
+ $('asset-select').onchange=()=>showAssetForm($('asset-select').value||null);$('asset-new').onclick=()=>{$('asset-select').value='';showAssetForm();};$('asset-cancel').onclick=()=>showAssetForm(editingAssetId);$('asset-save').onclick=saveAssetDraft;$('asset-source-add').onclick=()=>addAssetSource();$('asset-maintenance-add').onclick=addAssetMaintenance;$('asset-issue-add').onclick=addAssetIssue;
  $('asset-link-selection').onclick=()=>{try{assertAssetContext(assetExpected);assetDraftLinks=[...new Set([...assetDraftLinks,...selectedRefs])];showAssetLinks();}catch(e){assetNotice(e.message);}};$('asset-clear-links').onclick=()=>{assetDraftLinks=[];showAssetLinks();};
  $('asset-delete').onclick=()=>{try{assertAssetContext(assetExpected);const record=(state.assets||[]).find(a=>a.id===editingAssetId);if(!record)return;const applied=mutate(()=>{state.assets=state.assets.filter(a=>a.id!==record.id);recordChange('asset-deleted','Deleted private asset record; undo available.',[],[{id:'asset:'+record.id,before:JSON.stringify(record),after:null}]);});if(applied){refreshAssets();assetNotice('Asset deleted; Undo restores it.');}else assetNotice($('message').textContent);}catch(e){assetNotice(e.message);}};
- $('asset-import').onclick=()=>$('asset-import-file').click();$('asset-import-file').onchange=()=>fileText($('asset-import-file'),stageAssetImport);$('asset-import-cancel').onclick=()=>showAssetForm(editingAssetId);$('asset-import-apply').onclick=()=>{try{if(!pendingAssetImport)throw Error('Choose and review an asset import first.');assertAssetContext(pendingAssetImport.expected);const before=clone(state.assets||[]),assets=clone(pendingAssetImport.assets);const applied=mutate(()=>{state.assets=assets;recordChange('asset-import','Imported reviewed private asset records.',[],[{id:'project-assets',before:JSON.stringify(before),after:JSON.stringify(assets)}]);});if(applied){refreshAssets(assets.at(-1)?.id);assetNotice('Private asset import applied. Undo is available. No source was fetched.');}else assetNotice($('message').textContent);}catch(e){assetNotice(e.message);}};
+ $('asset-import').onclick=()=>$('asset-import-file').click();
+ $('asset-import-file').onchange=()=>readAssetFile($('asset-import-file'));
+ $('asset-import-cancel').onclick=()=>{clearAssetImport();assetNotice('');};
+ $('asset-import-apply').onclick=()=>{
+  try{
+   if(!dialog.open||!pendingAssetImport)throw Error('Choose and review an asset import first.');
+   if(!matchesAssetImportProject(pendingAssetImport.expected))throw Error('Project changed since asset review. Choose the asset file again.');
+   const before=clone(state.assets||[]),assets=clone(pendingAssetImport.assets);
+   const applied=mutate(()=>{
+    state.assets=assets;
+    recordChange('asset-import','Imported reviewed private asset records.',[],[{id:'project-assets',before:JSON.stringify(before),after:JSON.stringify(assets)}]);
+   });
+   if(applied){refreshAssets(assets.at(-1)?.id);assetNotice('Private asset import applied. Undo is available. No source was fetched.');}
+   else assetNotice($('message').textContent);
+  }catch(e){assetNotice(e.message);}
+ };
  $('asset-export').onclick=()=>download('project-assets-private.json',new Blob([JSON.stringify({assetSchemaVersion:1,projectId:state.projectId,assets:state.assets||[]},null,2)],{type:'application/json'}));
 }
 
