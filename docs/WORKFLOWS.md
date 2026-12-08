@@ -83,6 +83,13 @@ and cancellation or any invalid member discards the gesture.
 
 Open source review or propose a numeric segment edit, then check the draft. The impact panel compares original/draft segments and lists affected explicit opening and measurement references. A changed source retains stale verification until each declaration is explicitly reviewed again. Renumbered or missing segment IDs remain unresolved. Edits to the draft invalidate the preview; check again before assessing impacts. Apply retains existing source-lock, dimension-label and transaction safeguards. This diagnostic preview does not preserve connections by moving neighbors automatically or establish room/hosted-door semantics.
 
+Direct SVG edits, numeric segment proposals and editable version 1 correction imports
+use the same Apply. Reopen the editor if the source or visibility/lock settings
+change during review. Apply saves one undoable edit and attempts to save a consistency
+review for that revision. If the edit saves and the review fails, open **Review
+consistency** and select **Run current revision**. Undo and Redo retain saved reviews
+and update which revision they describe.
+
 Numeric source edits retain native line identities and attributes, keeping existing
 endpoint declarations attached. Choose the segment again if its source or project
 state changes. Stored declarations retain their original source hash and still need
