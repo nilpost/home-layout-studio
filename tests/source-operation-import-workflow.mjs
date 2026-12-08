@@ -40,10 +40,10 @@ function harness(){
  queuedDialogEvents.length=0;
  const registry=new Map(),get=id=>{if(!registry.has(id))registry.set(id,new Element('div',registry));return registry.get(id);};
  const storage={text:null,writes:0,attempts:0,fail:false},metrics={renders:0};
- const c=vm.createContext({crypto:webcrypto,Blob,URL,console,Date,Set,Map,$:get,NS:'http://www.w3.org/2000/svg',document:{getElementById:id=>registry.get(id)||null,createElement:name=>new Element(name,registry),createElementNS:(_ns,name)=>new Element(name,registry)},DOMParser:class{parseFromString(value){return parseXML(value);}},XMLSerializer:class{serializeToString(value){return serialize(value);}},localStorage:{setItem(_key,value){storage.attempts++;if(storage.fail||storage.attempts===storage.failAt)throw Error('Synthetic quota');storage.writes++;storage.text=value;}},window:{},metrics,download(){},normalizedLayers:value=>value,cancelLandmarkMatch(){},photoStore(){throw Error('No fixture media decoding');},photoLoad(){throw Error('No fixture media loading');},render(){metrics.renders++;},cancelItemPreview(){},inventory(){return [{ref:'item:target'}];},selected:null,selectedRefs:new Set(),zoom:1});c.window=c;
+ const c=vm.createContext({crypto:webcrypto,Blob,URL,console,Date,Set,Map,$:get,NS:'http://www.w3.org/2000/svg',document:{createTextNode:text=>Object.assign(new Element('#text'),{textContent:text}),getElementById:id=>registry.get(id)||null,createElement:name=>new Element(name,registry),createElementNS:(_ns,name)=>new Element(name,registry)},DOMParser:class{parseFromString(value){return parseXML(value);}},XMLSerializer:class{serializeToString(value){return serialize(value);}},localStorage:{setItem(_key,value){storage.attempts++;if(storage.fail||storage.attempts===storage.failAt)throw Error('Synthetic quota');storage.writes++;storage.text=value;}},window:{},metrics,download(){},normalizedLayers:value=>value,cancelLandmarkMatch(){},photoStore(){throw Error('No fixture media decoding');},photoLoad(){throw Error('No fixture media loading');},render(){metrics.renders++;},cancelItemPreview(){},inventory(){return [{ref:'item:target'}];},selected:null,selectedRefs:new Set(),zoom:1});c.window=c;
  for(const name of names)vm.runInContext(fs.readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8'),c,{filename:name+'.js'});
  vm.runInContext(`const clone=o=>JSON.parse(JSON.stringify(o));let state={schemaVersion:1,projectId:'synthetic-project',stateToken:'synthetic-state',name:'Synthetic room review',revision:'v1',baseSvg:${JSON.stringify(source)},viewBox:[0,0,100,80],items:[],comments:[],photos:[],original:null,objectSettings:{},assets:[],measurementAnchors:[],measurementChains:[],openingBindings:[],consistencyReports:[],changeLog:[],nextId:1,note:'',calibration:null,layers:{base:true,furniture:true,markup:true,comments:true,photos:true}};let history=[],future=[],storageWriteFailed=false,pendingRoomBoundary=null,roomExpected=null,pendingSourceJunction=null,junctionExpected=null,baseEntryCache=null,pendingPathJunction=null,pathJunctionExpected=null,sourceExpected=null,pendingOverlayOperation=null,correctionReadGeneration=0,revokingCorrectionApprovals=false,sourceJunctionImport=null,pathJunctionImport=null;const correctionDialogOwners=new Map(),correctionCloseQueues=new Map(),correctionCloseEvents=new WeakMap();const KEY='fabricated-room-key';`,c);
- for(const name of ['make', 'notify', 'saveLocal', 'restoreSnapshot', 'validProject', 'mutate', 'sourceHash', 'geometryContextReason', 'geometryOf', 'parseEditableLinearPath', 'proveEditableLinearPath', 'recordChange', 'validatePhotos', 'assertSourceLocks', 'sourceSignature', 'sourceWithIds', 'safeSVG', 'editableNodes', 'parentsOf', 'baseEntries', 'refFlags', 'sourceElementVisible', 'dimensionTexts', 'sourceChanges', 'sourceImpactModel', 'report', 'reportText', 'parseVB', 'reviewContext','reportAppliedJunction','runConsistencyReview','roomReviewInput','reviewOptions','showSavedReview','wireConsistencyReview', 'roomPolicySnapshot', 'invalidateSourceJunction', 'sourceJunctionContext', 'composeSourceJunction', 'junctionForm', 'renderJunctionRows', 'openSourceJunction', 'assertJunctionContext', 'stageSourceJunction', 'previewSourceJunction', 'applySourceJunction', 'wireSourceJunction', 'jsonExport', 'importJSON', 'handoff','serializeEditableLinearPath','invalidatePathJunction','sourcePathJunctionContext','composePathJunction','pathJunctionForm','renderPathJunctionRows','openPathJunction','stagePathJunction', 'previewPathJunction','applyPathJunction','wirePathJunction','ownCorrectionDialog','closeCorrectionDialog','correctionDialogEventCurrent','sourceOperationReadOnly','revokeCorrectionApprovals','cancelCorrectionReview','beginManualCorrectionReview','readCorrectionFile','wireCorrectionImport','stageImportedSourceOperation','reviewImportedCorrection','clearOverlayOperationReview','overlayOperationContext','reviewOverlayOperation','applyOverlayOperation','overlayRotationTransform','paintNode','drawItemPreview','drawOverlayOperationDiagram','renderOverlayOperationFields','wireOverlayOperations','openSource','checkSource','applySource','invalidateSourceImpact','renderSourceImpact','wireSourceImpact','resolveComments'])vm.runInContext(code(name),c,{filename:name+'.js'});
+ for(const name of ['make', 'notify', 'saveLocal', 'restoreSnapshot', 'validProject', 'mutate', 'sourceHash', 'geometryContextReason', 'geometryOf', 'parseEditableLinearPath', 'proveEditableLinearPath', 'recordChange', 'validatePhotos', 'assertSourceLocks', 'sourceSignature', 'sourceWithIds', 'safeSVG', 'editableNodes', 'parentsOf', 'baseEntries', 'refFlags', 'sourceElementVisible', 'dimensionTexts', 'sourceChanges', 'sourceImpactModel', 'report', 'reportText', 'parseVB', 'reviewContext','reportAppliedSourceEdit','runConsistencyReview','roomReviewInput','reviewOptions','showSavedReview','wireConsistencyReview', 'roomPolicySnapshot', 'invalidateSourceJunction', 'sourceJunctionContext', 'composeSourceJunction', 'junctionForm', 'renderJunctionRows', 'openSourceJunction', 'assertJunctionContext', 'stageSourceJunction', 'previewSourceJunction', 'applySourceJunction', 'wireSourceJunction', 'jsonExport', 'importJSON', 'handoff','serializeEditableLinearPath','invalidatePathJunction','sourcePathJunctionContext','composePathJunction','pathJunctionForm','renderPathJunctionRows','openPathJunction','stagePathJunction', 'previewPathJunction','applyPathJunction','wirePathJunction','ownCorrectionDialog','closeCorrectionDialog','correctionDialogEventCurrent','sourceOperationReadOnly','revokeCorrectionApprovals','cancelCorrectionReview','beginManualCorrectionReview','readCorrectionFile','wireCorrectionImport','stageImportedSourceOperation','reviewImportedCorrection','clearOverlayOperationReview','overlayOperationContext','reviewOverlayOperation','applyOverlayOperation','overlayRotationTransform','paintNode','drawItemPreview','drawOverlayOperationDiagram','renderOverlayOperationFields','wireOverlayOperations','openSource','checkSource','applySource','invalidateSourceImpact','renderSourceImpact','wireSourceImpact','resolveComments'])vm.runInContext(code(name),c,{filename:name+'.js'});
  for(const name of ['undo','redo']){const body=app.match(new RegExp("\\$\\('"+name+"'\\)\\.onclick=\\(\\)=>\\{(.*?)\\};",'s'))?.[1];assert(body);vm.runInContext('function '+name+'(){'+body+'}',c);}
  vm.runInContext('validProject(state);wireSourceJunction();wirePathJunction();wireOverlayOperations();wireSourceImpact();wireCorrectionImport();',c);
  const run=text=>vm.runInContext(text,c),snapshot=()=>run('JSON.stringify({state,history,future})');
@@ -210,6 +210,174 @@ for(const profile of ['line','path'])test('a completed project backup import rej
  const after=h.snapshot();reading.resolve(JSON.stringify(payload));
  assert.equal(await reading.completion,false);assert.equal(h.snapshot(),after);assert.equal(h.storage.writes,1);
  revoked(h);assert.match(h.get('message').textContent,/Project, source or visibility\/lock policy changed/);
+});
+
+async function stageGenericSource(h,route){
+ h.run('state.comments=[{id:"comment-1",n:1,x:5,y:5,text:"Fabricated wall annotation",status:"open",history:[]}];state.nextId=2;');
+ const draft=h.run('state.baseSvg').replace('x2="50"','x2="55"');
+ if(route==='v1 file'){
+  assert.equal(await select(h,{...legacy(h),newBaseSvg:draft,resolvedCommentIds:['comment-1'],changeSummary:'Adjust fabricated wall'}),true,h.get('message').textContent);
+  assert.equal(h.get('source-comments').querySelectorAll('input')[0].checked,true);
+  h.get('source-summary').value='Reviewed fabricated wall adjustment';
+  h.get('source-text').value=draft.replace('x2="55"','x2="56"');
+ }else if(route==='numeric'){
+  for(const name of ['showSegment','proposeSegment'])vm.runInContext(code(name),h.c);
+  h.get('architecture-segment').value='0';h.run('showSegment()');h.get('segment-bx').value='55';h.run('proposeSegment()');
+ }else{
+  h.run('openSource()');h.get('source-text').value=draft;h.run('checkSource()');
+ }
+ assert.equal(h.get('source-dialog').open,true);
+ assert.equal(h.get('source-apply').disabled,false);
+}
+function observeGenericSourceApply(h){
+ const boundaries=[],close=h.c.closeCorrectionDialog,report=h.c.reportAppliedSourceEdit;
+ function assertConsumed(boundary){
+  assert.equal(h.run('sourceExpected'),null,boundary+' must enter with source approval cleared');
+  assert.equal(h.get('source-apply').disabled,true,boundary+' must enter with Apply disabled');
+ }
+ h.c.closeCorrectionDialog=id=>{
+  assert.equal(id,'source-dialog');
+  assertConsumed('Dialog close');
+  boundaries.push('close');
+  return close(id);
+ };
+ h.c.reportAppliedSourceEdit=(...args)=>{
+  assertConsumed('Review reporter');
+  assert.equal(h.get('source-dialog').open,false,'Review reporter must enter after the source dialog closes');
+  boundaries.push('report');
+  return report(...args);
+ };
+ return boundaries;
+}
+
+for(const route of ['direct','numeric','v1 file'])test(route+' generic Apply saves one current review',async()=>{
+ const h=harness();
+ h.run('wireConsistencyReview();runConsistencyReview()');
+ await stageGenericSource(h,route);
+ assert.equal(h.storage.attempts,1,'Preview must not write');
+ const before=plain(h.run('state')),boundaries=observeGenericSourceApply(h);
+ h.run('applySource()');
+ assert.deepEqual(boundaries,['close','report']);
+ const after=plain(h.run('state'));
+ assert.equal(after.consistencyReports.length-before.consistencyReports.length,1,route+' report delta');
+ assert.equal(h.storage.writes,3);
+ assert.deepEqual(JSON.parse(h.storage.text),after);
+ assert.notEqual(after.baseSvg,before.baseSvg);
+ assert.equal(after.changeLog.length,1);
+ assert.deepEqual(plain(h.run('history')),[before]);
+ assert.deepEqual(plain(h.run('dimensionTexts(state.baseSvg)')),['10']);
+ const current=plain(h.run('reviewContext()'));
+ for(const [key,value] of Object.entries(current))assert.equal(after.consistencyReports.at(-1)[key],value,key);
+ assert.deepEqual(after.consistencyReports[0],before.consistencyReports[0]);
+ assert.equal(h.run('ConsistencyReview.isStale(state.consistencyReports[0],reviewContext())'),true);
+ if(route==='v1 file'){
+  assert.match(after.baseSvg,/x2="56"/);
+  assert.equal(after.changeLog[0].summary,'Reviewed fabricated wall adjustment');
+  assert.deepEqual(after.changeLog[0].commentIds,['comment-1']);
+  assert.equal(after.comments[0].status,'done');
+ }else assert.deepEqual(after.comments,before.comments);
+ assert.equal(h.run('sourceExpected'),null);
+ assert.equal(h.get('source-apply').disabled,true);
+ assert.equal(h.get('source-dialog').open,false);
+ assert(queuedDialogEvents.length>0);
+ h.run('applySource()');
+ assert.equal(h.storage.attempts,3);
+ h.run('undo()');
+ assert.deepEqual(plain(h.run('state')),{...before,consistencyReports:after.consistencyReports});
+ assert.equal(h.run('ConsistencyReview.isStale(state.consistencyReports.at(-1),reviewContext())'),true);
+ h.run('redo()');
+ assert.deepEqual(plain(h.run('state')),after);
+ assert.equal(h.run('ConsistencyReview.isStale(state.consistencyReports.at(-1),reviewContext())'),false);
+});
+
+for(const failure of ['edit storage','review storage','edit display','review display'])test('generic Apply handles '+failure,async()=>{
+ const h=harness();
+ h.run('wireConsistencyReview();runConsistencyReview()');
+ await stageGenericSource(h,'v1 file');
+ const before=plain(h.run('state')),draft=h.get('source-text').value,boundaries=observeGenericSourceApply(h);
+ const savedReview=h.get('saved-review'),replaceChildren=savedReview.replaceChildren;
+ if(failure==='edit storage')h.storage.failAt=2;
+ if(failure==='review storage')h.storage.failAt=3;
+ if(failure==='edit display')h.c.render=()=>{throw Error('Synthetic edit display failure');};
+ if(failure==='review display')savedReview.replaceChildren=()=>{throw Error('Synthetic review display failure');};
+ h.run('applySource()');
+ if(failure==='edit storage'){
+  assert.deepEqual(boundaries,[]);
+  assert.equal(h.storage.attempts,2);
+  assert.equal(h.storage.writes,1);
+  assert.deepEqual(plain(h.run('state')),before);
+  assert.equal(h.run('history.length'),0);
+  assert(h.run('sourceExpected!==null'));
+  assert.equal(h.get('source-dialog').open,true);
+  assert.equal(h.get('source-apply').disabled,false);
+  assert.equal(h.get('source-text').value,draft);
+  h.run('applySource()');
+ }
+ assert.deepEqual(boundaries,['close','report']);
+ const after=plain(h.run('state')),attempts=failure==='edit storage'?4:3;
+ assert.equal(h.storage.attempts,attempts);
+ assert.equal(h.storage.writes,failure==='review storage'?2:3);
+ assert.deepEqual(JSON.parse(h.storage.text),after);
+ assert.equal(after.comments[0].status,'done');
+ assert.deepEqual(after.changeLog[0].commentIds,['comment-1']);
+ assert.deepEqual(plain(h.run('history')),[before]);
+ assert.equal(h.run('sourceExpected'),null);
+ assert.equal(h.get('source-apply').disabled,true);
+ assert.equal(h.get('source-dialog').open,false);
+ assert.match(h.get('message').textContent,/Architectural revision applied.*Undo is available/);
+ if(failure==='edit display')assert.match(h.get('message').textContent,/Edit saved, but the display could not refresh: Synthetic edit display failure.*Consistency review saved/);
+ if(failure==='review display')assert.match(h.get('message').textContent,/Consistency review saved, but its display could not refresh: Synthetic review display failure/);
+ h.run('applySource()');
+ assert.equal(h.storage.attempts,attempts);
+ assert.deepEqual(plain(h.run('state')),after);
+ if(failure==='review storage'){
+  assert.deepEqual(after.consistencyReports,before.consistencyReports);
+  assert.match(h.get('message').textContent,/Review was not saved.*Run current revision/);
+  assert.equal(h.get('save-status').textContent,'Source edit saved locally. Consistency review was not saved.');
+  h.get('rerun-review').click();
+  assert.equal(h.storage.writes,3);
+  assert.equal(h.run('ConsistencyReview.isStale(state.consistencyReports.at(-1),reviewContext())'),false);
+  assert.equal(h.run('history.length'),1);
+ }else assert.equal(after.consistencyReports.length,2);
+ savedReview.replaceChildren=replaceChildren;
+});
+test('a failed edit write cannot be retried after a policy change',async()=>{
+ const h=harness();
+ await stageGenericSource(h,'v1 file');
+ h.storage.failAt=1;
+ h.run('applySource()');
+ assert.equal(h.storage.attempts,1);
+ assert(h.run('sourceExpected!==null'));
+ h.run('state.layers.base=false');
+ const before=h.snapshot();
+ h.run('applySource()');
+ assert.equal(h.snapshot(),before);
+ assert.equal(h.storage.attempts,1);
+ assert.match(h.get('source-results').textContent,/policy changed/);
+});
+test('unchanged canonical SVG still commits and refreshes without selected comments',()=>{
+ const h=harness();
+ h.run('state.baseSvg=new XMLSerializer().serializeToString(sourceWithIds(state.baseSvg));openSource()');
+ const before=h.run('state.baseSvg'),boundaries=observeGenericSourceApply(h);
+ assert.equal(h.run('checkSource()'),before);
+ assert.equal(h.storage.attempts,0);
+ h.run('applySource()');
+ assert.deepEqual(boundaries,['close','report']);
+ assert.equal(h.run('state.baseSvg'),before);
+ assert.equal(h.run('state.changeLog.length'),1);
+ assert.equal(h.run('state.consistencyReports.length'),1);
+ assert.equal(h.storage.writes,2);
+});
+for(const event of ['cancel','close'])test('generic source '+event+' revokes Apply without writes',async()=>{
+ const h=harness();
+ await stageGenericSource(h,'v1 file');
+ const before=h.snapshot(),dialog=h.get('source-dialog');
+ if(event==='cancel')dialog.cancel();
+ else{dialog.close();flushCloseEvents(h);}
+ h.run('applySource()');
+ assert.equal(h.run('sourceExpected'),null);
+ assert.equal(h.snapshot(),before);
+ assert.equal(h.storage.attempts,0);
 });
 
 const failures=[];for(const {name,run}of tests){try{await run();}catch(error){failures.push(name);console.error('FAIL '+name+'\n'+error.stack);}}assert.equal(failures.length,0,failures.join('; '));console.log('PASS: '+tests.length+' production source-operation import cases; original-request readonly staging, exclusive namespaces, selected-file approval revocation, controlled async generations, current source/policy and guarded transactions. Native chooser/XML/live providers remain separate.');
