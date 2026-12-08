@@ -50,6 +50,49 @@ function harness(){
 function choose(h,target=[11,11],members=[{ownerId:'owner:a',subpathIndex:0,endpoint:'end'},{ownerId:'owner:b',subpathIndex:0,endpoint:'start'}]){assert.equal(h.run('openPathJunction()'),true,h.get('path-junction-message').textContent);h.get('path-junction-count').value=String(members.length);h.run('renderPathJunctionRows()');for(const [i,member]of members.entries())h.get('path-junction-member-'+i).value=JSON.stringify(member);h.get('path-junction-x').value=String(target[0]);h.get('path-junction-y').value=String(target[1]);}
 function preview(h,target,members){choose(h,target,members);assert.equal(h.run('previewPathJunction()'),true,h.get('path-junction-message').textContent);}
 const plain=value=>JSON.parse(JSON.stringify(value)),tests=[];function test(name,run){tests.push({name,run});}
+function declareRoomRings(h,count=1){
+ const ringSource='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 80">'+
+  '<path id="owner:a" class="wall" d="M0 0H10V10"/>'+
+  '<path id="owner:b" class="wall" d="M10 10H20V20"/>'+
+  '<path id="ring-bottom" class="wall" d="M20 20H0"/>'+
+  '<path id="ring-left" class="wall" d="M0 20V0"/></svg>';
+ h.run('state.baseSvg='+JSON.stringify(ringSource));
+ h.run(`state.roomBoundaries=Array.from({length:${count}},(_,i)=>RoomBoundaries.createDeclaration({
+  id:'review-ring-'+i,projectId:state.projectId,sourceHash:sourceHash(state.baseSvg),
+  frameId:'svg-root-user-space',intent:'enclosure',
+  edges:['owner:a:0','owner:a:1','owner:b:0','owner:b:1','ring-bottom:0','ring-left:0'].map(segmentId=>({segmentId,startEndpoint:'a'})),
+ }));`);
+}
+test('saved room boundary impact renders before Apply and Cancel leaves storage untouched',()=>{
+ const h=harness();
+ declareRoomRings(h);
+ const before=h.snapshot(),storage={...h.storage};
+ preview(h);
+ assert.match(h.get('path-junction-preview').textContent,
+  /^Room boundary review-ring-0 · current pass → draft unknown .*stale-declaration-source/m);
+ assert.equal(h.get('path-junction-apply').disabled,false);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+ h.get('path-junction-cancel').click();
+ assert.equal(h.run('pendingPathJunction'),null);
+ assert.match(h.get('path-junction-preview').textContent,/^Preview cleared\./);
+ assert.equal(h.get('path-junction-apply').disabled,true);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+});
+test('101 affected room declarations reject preview without enabling Apply or writing',()=>{
+ const h=harness();
+ declareRoomRings(h,101);
+ const before=h.snapshot(),storage={...h.storage};
+ choose(h);
+ assert.equal(h.run('previewPathJunction()'),false,'A truncated room impact must reject preview');
+ assert.match(h.get('path-junction-message').textContent,/complete bounded preview limit/);
+ assert.match(h.get('path-junction-preview').textContent,/^Preview cleared\./);
+ assert.equal(h.get('path-junction-apply').disabled,true);
+ assert.equal(h.run('pendingPathJunction'),null);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+});
 test('multi-subpath colon owner preview is non-mutating and Apply only changes incident edges/vertex slots',()=>{const h=harness();h.run('state.viewBox=[5,6,200,150]');const before=h.snapshot();preview(h);assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);const p=plain(h.run('pendingPathJunction.proposal'));assert.equal(p.changes[0].incidentEdgeId,'owner:a:1');assert(p.stationaryTerminals.some(t=>t.ownerId==='owner:a'&&t.subpathIndex===1));assert.match(h.get('path-junction-preview').textContent,/owner:a:1/);const prior=plain(h.run('geometryOf().segments'));assert.equal(h.run('applyPathJunction()'),true,h.get('path-junction-message').textContent);const after=plain(h.run('state')),next=plain(h.run('geometryOf().segments'));assert.equal(after.revision,'v2');assert.deepEqual(after.viewBox,[5,6,200,150]);assert.equal(h.storage.writes,1);assert.equal(after.changeLog.length,1);assert.equal(h.run('history.length'),1);for(const segment of prior)if(!['owner:a:1','owner:b:0'].includes(segment.id))assert.deepEqual(next.find(value=>value.id===segment.id),segment);assert.deepEqual(next.find(value=>value.id==='owner:a:2').a,[10,10]);assert.equal(parseXML(after.baseSvg).getElementById('owner:a').getAttribute('data-note'),'retain');assert.equal(serialize(parseXML(after.baseSvg).getElementById('dim-a')),serialize(parseXML(source).getElementById('dim-a')));h.run('undo()');assert.deepEqual(plain(h.run('state')),JSON.parse(before).state);h.run('redo()');assert.deepEqual(plain(h.run('state')),after);});
 test('actual fabricated default demo perimeter/window open terminals work by explicit selection',()=>{const h=harness(),match=app.match(/const demoSVG=`([\s\S]*?)`;/);assert(match);h.run('state.baseSvg='+JSON.stringify(match[1].replace('${NS}','http://www.w3.org/2000/svg')));const before=plain(h.run('geometryOf().segments'));preview(h,[410,120],[{ownerId:'demo-perimeter',subpathIndex:0,endpoint:'end'},{ownerId:'demo-top-window',subpathIndex:0,endpoint:'start'}]);assert.deepEqual(plain(h.run('pendingPathJunction.proposal.origin')),[400,110]);assert.equal(h.run('applyPathJunction()'),true,h.get('path-junction-message').textContent);const next=plain(h.run('geometryOf().segments'));for(const segment of before)if(!['demo-perimeter:0','demo-top-window:0'].includes(segment.id))assert.deepEqual(next.find(value=>value.id===segment.id),segment);assert.deepEqual(next.find(value=>value.id==='demo-perimeter:0').b,[410,120]);});
 for(const [name,change]of [['closed',s=>s.replace('M10 10H20V20','M10 10H20V20Z')],['loop',s=>s.replace('M10 10H20V20','M10 10H20V20L10 10')],['curve',s=>s.replace('M10 10H20V20','M10 10Q20 10 20 20')],['relative',s=>s.replace('M10 10H20V20','M10 10h10v10')],['zero edge',s=>s.replace('M10 10H20V20','M10 10L10 10H20')],['duplicate owner',s=>s.replace('</svg>','<g id="owner:b"/></svg>')],['derived shadow',s=>s.replace('</svg>','<g id="owner:a:1"/></svg>')],['transform',s=>s.replace('id="path-group"','id="path-group" transform="translate(0)"')],['hidden ancestor',s=>s.replace('id="path-group"','id="path-group" hidden=""')],['stylesheet',s=>s.replace('</svg>','<style>.wall{display:none}</style></svg>')],['inline style',s=>s.replace('id="owner:b"','id="owner:b" style="stroke:red"')],['protected',s=>s.replace('id="path-group"','id="path-group" data-dimension-value="10"')],['opening',s=>s.replace('data-kind="window"','data-kind="opening"')],['foreign namespace',s=>s.replace('id="owner:b"','id="owner:b" xmlns="http://www.w3.org/1999/xhtml"')]])test(name+' cannot preview a protected/unsupported path terminal',()=>{const h=harness();h.run('state.baseSvg='+JSON.stringify(change(source)));const before=h.snapshot();if(h.run('openPathJunction()')){for(const [i,value]of [{ownerId:'owner:a',subpathIndex:0,endpoint:'end'},{ownerId:'owner:b',subpathIndex:0,endpoint:'start'}].entries())h.get('path-junction-member-'+i).value=JSON.stringify(value);h.get('path-junction-x').value='11';h.get('path-junction-y').value='11';assert.equal(h.run('previewPathJunction()'),false);}assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);});

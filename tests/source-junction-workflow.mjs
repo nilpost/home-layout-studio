@@ -40,7 +40,7 @@ function harness(){
  const c=vm.createContext({crypto:webcrypto,Blob,URL,console,Date,Set,Map,$:get,NS:'http://www.w3.org/2000/svg',document:{getElementById:id=>registry.get(id)||null,createElement:name=>new Element(name,registry),createElementNS:(_ns,name)=>new Element(name,registry)},DOMParser:class{parseFromString(value){return parseXML(value);}},XMLSerializer:class{serializeToString(value){return serialize(value);}},localStorage:{setItem(_key,value){storage.attempts++;if(storage.fail)throw Error('Synthetic quota');storage.writes++;storage.text=value;}},window:{},metrics,download(){},normalizedLayers:value=>value,cancelLandmarkMatch(){},photoStore(){throw Error('No fixture media decoding');},photoLoad(){throw Error('No fixture media loading');},render(){metrics.renders++;},selected:null,selectedRefs:new Set(),zoom:1});c.window=c;
  for(const name of names)vm.runInContext(fs.readFileSync(new URL('../src/'+name+'.js',import.meta.url),'utf8'),c,{filename:name+'.js'});
  vm.runInContext(`const clone=o=>JSON.parse(JSON.stringify(o));let state={schemaVersion:1,projectId:'synthetic-project',stateToken:'synthetic-state',name:'Synthetic room review',revision:'v1',baseSvg:${JSON.stringify(source)},viewBox:[0,0,100,80],items:[],comments:[],photos:[],original:null,objectSettings:{},assets:[],measurementAnchors:[],measurementChains:[],openingBindings:[],consistencyReports:[],changeLog:[],nextId:1,note:'',calibration:null,layers:{base:true,furniture:true,markup:true,comments:true,photos:true}};let history=[],future=[],storageWriteFailed=false,pendingRoomBoundary=null,roomExpected=null,pendingSourceJunction=null,junctionExpected=null,baseEntryCache=null;const KEY='fabricated-room-key';`,c);
- for(const name of ['make', 'notify', 'saveLocal', 'restoreSnapshot', 'validProject', 'mutate', 'sourceHash', 'geometryContextReason', 'geometryOf', 'parseEditableLinearPath', 'proveEditableLinearPath', 'recordChange', 'validatePhotos', 'assertSourceLocks', 'sourceSignature', 'sourceWithIds', 'safeSVG', 'editableNodes', 'parentsOf', 'baseEntries', 'refFlags', 'sourceElementVisible', 'dimensionTexts', 'sourceChanges', 'sourceImpactModel', 'report', 'reportText', 'parseVB', 'reviewContext', 'roomPolicySnapshot', 'invalidateSourceJunction', 'sourceJunctionContext', 'composeSourceJunction', 'junctionForm', 'renderJunctionRows', 'openSourceJunction', 'assertJunctionContext', 'stageSourceJunction', 'previewSourceJunction', 'applySourceJunction', 'wireSourceJunction', 'jsonExport', 'importJSON', 'handoff'])vm.runInContext(code(name),c,{filename:name+'.js'});
+ for(const name of ['make', 'notify', 'saveLocal', 'restoreSnapshot', 'validProject', 'mutate', 'sourceHash', 'geometryContextReason', 'geometryOf', 'parseEditableLinearPath', 'proveEditableLinearPath', 'recordChange', 'validatePhotos', 'assertSourceLocks', 'sourceSignature', 'sourceWithIds', 'safeSVG', 'editableNodes', 'parentsOf', 'baseEntries', 'refFlags', 'sourceElementVisible', 'dimensionTexts', 'sourceChanges', 'sourceImpactModel', 'invalidateSourceImpact', 'renderSourceImpact', 'checkSource', 'report', 'reportText', 'parseVB', 'reviewContext', 'roomPolicySnapshot', 'invalidateSourceJunction', 'sourceJunctionContext', 'composeSourceJunction', 'junctionForm', 'renderJunctionRows', 'openSourceJunction', 'assertJunctionContext', 'stageSourceJunction', 'previewSourceJunction', 'applySourceJunction', 'wireSourceJunction', 'jsonExport', 'importJSON', 'handoff'])vm.runInContext(code(name),c,{filename:name+'.js'});
  for(const name of ['undo','redo']){const body=app.match(new RegExp("\\$\\('"+name+"'\\)\\.onclick=\\(\\)=>\\{(.*?)\\};",'s'))?.[1];assert(body);vm.runInContext('function '+name+'(){'+body+'}',c);}
  vm.runInContext('validProject(state);wireSourceJunction();',c);
  const run=text=>vm.runInContext(text,c),snapshot=()=>run('JSON.stringify({state,history,future})');
@@ -49,6 +49,61 @@ function harness(){
 function choose(h,target=[55,15],members=[['north','b'],['east','a']]){assert.equal(h.run('openSourceJunction()'),true,h.get('junction-message').textContent);h.get('junction-count').value=String(members.length);h.run('renderJunctionRows()');for(const [i,[id,endpoint]]of members.entries()){h.get('junction-member-'+i).value=id;h.get('junction-endpoint-'+i).value=endpoint;}h.get('junction-x').value=String(target[0]);h.get('junction-y').value=String(target[1]);}
 function preview(h,target,members){choose(h,target,members);assert.equal(h.run('previewSourceJunction()'),true,h.get('junction-message').textContent);}
 const plain=value=>JSON.parse(JSON.stringify(value)),tests=[];function test(name,run){tests.push({name,run});}
+function declareRoomRings(h,count=1){
+ h.run(`state.roomBoundaries=Array.from({length:${count}},(_,i)=>RoomBoundaries.createDeclaration({
+  id:'review-ring-'+i,projectId:state.projectId,sourceHash:sourceHash(state.baseSvg),
+  frameId:'svg-root-user-space',intent:'enclosure',
+  edges:['north','east','south','west'].map(segmentId=>({segmentId,startEndpoint:'a'})),
+ }));`);
+}
+test('saved room boundary impact renders before Apply and Cancel leaves storage untouched',()=>{
+ const h=harness();
+ declareRoomRings(h);
+ const before=h.snapshot(),storage={...h.storage};
+ preview(h);
+ assert.match(h.get('junction-preview').textContent,
+  /^Room boundary review-ring-0 · current pass → draft unknown .*stale-declaration-source/m);
+ assert.equal(h.get('junction-apply').disabled,false);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+ h.get('junction-cancel').click();
+ assert.equal(h.run('pendingSourceJunction'),null);
+ assert.match(h.get('junction-preview').textContent,/^Preview cleared\./);
+ assert.equal(h.get('junction-apply').disabled,true);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+});
+test('101 affected room declarations reject preview without enabling Apply or writing',()=>{
+ const h=harness();
+ declareRoomRings(h,101);
+ const before=h.snapshot(),storage={...h.storage};
+ choose(h);
+ assert.equal(h.run('previewSourceJunction()'),false,'A truncated room impact must reject preview');
+ assert.match(h.get('junction-message').textContent,/complete bounded preview limit/);
+ assert.match(h.get('junction-preview').textContent,/^Preview cleared\./);
+ assert.equal(h.get('junction-apply').disabled,true);
+ assert.equal(h.run('pendingSourceJunction'),null);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+});
+test('draft-only XML stylesheet changes room evidence with identical extracted endpoints',()=>{
+ const h=harness();
+ declareRoomRings(h);
+ const before=h.snapshot(),storage={...h.storage};
+ // Ordinary stroke styling leaves geometry extraction unchanged. The room adapter
+ // must still report unresolved stylesheet evidence from the draft XML itself.
+ h.get('source-text').value=source.replace('</svg>','<style>.wall { stroke: red; }</style></svg>');
+ const draft=h.run('checkSource()');
+ assert.equal(parseXML(draft).querySelectorAll('style').length,1);
+ h.c.checkedDraft=draft;
+ assert.equal(h.run('JSON.stringify(geometryOf(checkedDraft))'),h.run('JSON.stringify(geometryOf(state.baseSvg))'));
+ const row=h.get('source-impact-list').children.find(node=>node.textContent.startsWith('Room boundary review-ring-0 ·'));
+ assert.ok(row,'The source preview must render the saved room declaration');
+ assert.match(row.textContent,/current pass → draft unknown .*upstream-unsupported-evidence/);
+ assert.match(row.textContent,/stale-declaration-source/);
+ assert.equal(h.snapshot(),before);
+ assert.deepEqual(h.storage,storage);
+});
 test('native raw proof, explicit preview, untouched source and real policy guard',()=>{const h=harness(),before=h.snapshot();preview(h);assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);const p=plain(h.run('pendingSourceJunction.proposal'));assert.deepEqual(p.origin,[50,10]);assert.deepEqual(p.target,[55,15]);assert.deepEqual(p.stationaryEndpoints,[{segmentId:'tee',endpoint:'a',point:[50,10]}]);assert.equal(p.changes[1].kind,'window');assert.match(h.get('junction-preview').textContent,/tee A/);assert.match(h.get('junction-preview').textContent,/before|"a"/);assert.equal(h.get('junction-apply').disabled,false);});
 test('one atomic revision retains raw attributes, stationary geometry, labels and association identities with UndoRedo',()=>{const h=harness();h.run('state.measurementAnchors=[MeasurementAnchors.createBinding({id:"anchor-a",projectId:state.projectId,dimensionId:"dim-a",start:{segmentId:"north",endpoint:"a"},end:{segmentId:"north",endpoint:"b"},sourceHash:sourceHash(state.baseSvg)})];state.roomBoundaries=[RoomBoundaries.createDeclaration({id:"ring-a",projectId:state.projectId,sourceHash:sourceHash(state.baseSvg),frameId:"svg-root-user-space",intent:"enclosure",edges:[{segmentId:"north",startEndpoint:"a"},{segmentId:"east",startEndpoint:"a"},{segmentId:"south",startEndpoint:"a"},{segmentId:"west",startEndpoint:"a"}]})];');const before=plain(h.run('state')),oldDoc=parseXML(before.baseSvg);preview(h);assert.equal(h.run('applySourceJunction()'),true,h.get('junction-message').textContent);const after=plain(h.run('state')),newDoc=parseXML(after.baseSvg);assert.equal(after.revision,'v2');assert.equal(after.changeLog.length,1);assert.equal(h.run('history.length'),1);assert.equal(h.storage.writes,1);assert.deepEqual(newDoc.getElementById('north').attrs,{...oldDoc.getElementById('north').attrs,x2:'55',y2:'15'});assert.deepEqual(newDoc.getElementById('east').attrs,{...oldDoc.getElementById('east').attrs,x1:'55',y1:'15'});for(const id of ['tee','south','west','dim-a'])assert.equal(serialize(newDoc.getElementById(id)),serialize(oldDoc.getElementById(id)));for(const key of ['measurementAnchors','roomBoundaries','items','comments','photos','assets','original'])assert.deepEqual(after[key],before[key]);assert.notEqual(after.measurementAnchors[0].sourceHashAtCreation,h.run('sourceHash(state.baseSvg)'));assert.equal(h.run('report().anchoredReview.status'),'unknown');h.run('undo()');assert.deepEqual(plain(h.run('state')),before);h.run('redo()');assert.deepEqual(plain(h.run('state')),after);});
 for(const [name,change]of [['token','state.stateToken="other"'],['project','state.projectId="other"'],['revision','state.revision="v2"'],['source','state.baseSvg=state.baseSvg.replace("retain","changed")'],['base visibility','state.layers.base=false'],['item lock','state.objectSettings["base:north"]={locked:true}'],['ancestor lock','state.objectSettings["base:east-group"]={locked:true}'],['item hidden','state.objectSettings["base:north"]={hidden:true}'],['ancestor hidden','state.baseLayerVisibility={"east-group":false}'],['direct hidden policy','state.hiddenBaseLayers=["east-group"]'],['other state','state.note="changed without token"'],['draft tamper','pendingSourceJunction.draftSvg="tampered"'],['proposal tamper','pendingSourceJunction.proposal.target=[1,1]'],['form','$("junction-x").value="56"']])test('stale '+name+' rejects without writes',()=>{const h=harness();preview(h);h.run(change);const before=h.snapshot();assert.equal(h.run('applySourceJunction()'),false);assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);assert.equal(h.run('pendingSourceJunction'),null);});
