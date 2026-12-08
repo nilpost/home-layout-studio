@@ -71,4 +71,21 @@ test('large native inventory indexes geometry and owners once without per-line a
 for(const owner of ['member','ancestor','root'])for(const effect of ['clip-path','mask','filter'])for(const value of ['opacity(0)','inset(100%)','var(--effect)','inherit','url(#effect)',''])test(owner+' '+effect+' '+JSON.stringify(value)+' blocks unproven visibility effects',()=>{const h=harness(),attr=' '+effect+'="'+value+'"',svg=owner==='member'?source.replace('id="north"','id="north"'+attr):owner==='ancestor'?source.replace('id="east-group"','id="east-group"'+attr):source.replace('<svg xmlns=','<svg'+attr+' xmlns=');h.run('state.baseSvg='+JSON.stringify(svg));choose(h);const before=h.snapshot();assert.equal(h.run('previewSourceJunction()'),false);assert.match(h.get('junction-message').textContent,/proven|native|Member|owner|supported|effect/i);assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);});
 for(const owner of ['member','ancestor','root'])test(owner+' normalized none effects remain explicitly supported',()=>{const h=harness(),attrs=' clip-path=" NONE " mask=" none " filter="NoNe"',svg=owner==='member'?source.replace('id="north"','id="north"'+attrs):owner==='ancestor'?source.replace('id="east-group"','id="east-group"'+attrs):source.replace('<svg xmlns=','<svg'+attrs+' xmlns=');h.run('state.baseSvg='+JSON.stringify(svg));preview(h);assert.equal(h.storage.attempts,0);});
 
+// Stroke opacity participates in the same conservative leaf/group/root visibility proof.
+function strokeOpacitySource(owner,value){
+ const attr=' stroke-opacity="'+value+'"',painted=source.replace('id="east"','id="east" fill="none" stroke="#123456"');
+ return owner==='member'?painted.replace('id="east"','id="east"'+attr):owner==='ancestor'?painted.replace('id="east-group"','id="east-group"'+attr):painted.replace('<svg xmlns=','<svg'+attr+' xmlns=');
+}
+for(const owner of ['member','ancestor','root'])for(const value of ['0','0.0','-0','-1','var(--hidden)','inherit','50%','','1e999','Infinity'])test(owner+' stroke opacity '+JSON.stringify(value)+' blocks hidden or unresolved junction members',()=>{
+ const h=harness();h.run('state.baseSvg='+JSON.stringify(strokeOpacitySource(owner,value)));choose(h);const before=h.snapshot();
+ assert.equal(h.run('previewSourceJunction()'),false);assert.equal(h.run('applySourceJunction()'),false);
+ assert.equal(h.snapshot(),before);assert.equal(h.storage.attempts,0);
+});
+for(const owner of ['member','ancestor','root'])for(const value of ['.5','1'])test(owner+' positive stroke opacity '+value+' retains reviewed edit support and source presentation',()=>{
+ const h=harness(),svg=strokeOpacitySource(owner,value);h.run('state.baseSvg='+JSON.stringify(svg));preview(h);
+ assert.equal(h.run('applySourceJunction()'),true,h.get('junction-message').textContent);assert.equal(h.storage.writes,1);assert.equal(h.run('history.length'),1);
+ const doc=parseXML(h.run('state.baseSvg')),node=owner==='member'?doc.getElementById('east'):owner==='ancestor'?doc.getElementById('east-group'):doc.documentElement;
+ assert.equal(node.getAttribute('stroke-opacity'),value);assert.equal(doc.getElementById('east').getAttribute('fill'),'none');assert.equal(doc.getElementById('east').getAttribute('stroke'),'#123456');
+});
+
 const failures=[];for(const {name,run}of tests){try{await run();}catch(error){failures.push(name);console.error('FAIL '+name+'\n'+error.stack);}}assert.equal(failures.length,0,failures.join('; '));console.log('PASS: '+tests.length+' production junction cases; raw native ownership, real source policy/lock and impact functions, explicit review/apply/cancel, atomic persistence and UndoRedo. Native XML/input remains separate.');

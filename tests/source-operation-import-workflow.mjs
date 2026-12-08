@@ -111,4 +111,36 @@ for(const group of [false,true])test('selected new file cancels active '+(group?
 test('ordinary inspector rendering, ineligible handle and plain selection do not claim new manual review intent',async()=>{const h=harness();inspector(h);const reading=deferred(h),generation=h.run('correctionReadGeneration');h.run('renderSelection()');assert.equal(h.run('correctionReadGeneration'),generation);h.c.invalidEvent={button:1,pointerId:1,target:new Element('rect')};h.run('beginCanvasScale(invalidEvent)');assert.equal(h.run('correctionReadGeneration'),generation);h.c.dragTarget=()=>null;h.c.photoPointerDown=()=>false;h.c.plainEvent={button:0,pointerId:1,clientX:1,clientY:1,target:new Element('g')};h.run('pointerDown(plainEvent)');assert.equal(h.run('correctionReadGeneration'),generation);assert.equal(h.storage.attempts,0);h.get('cancel-correction-review').click();reading.resolve('{}');assert.equal(await reading.completion,false);});
 
 for(const group of [false,true])test('ineligible '+(group?'group':'single')+' numeric preview does not supersede an already selected file',async()=>{const h=harness();inspector(h,group);const payload=request(h),reading=deferred(h),generation=h.run('correctionReadGeneration');if(group){h.get('group-scale-percent').value='0';h.get('preview-group-scale').click();}else{h.get('selected-scale-percent').value='0';h.get('preview-item-scale').click();}assert.equal(h.run('correctionReadGeneration'),generation);assert.equal(h.storage.attempts,0);reading.resolve(JSON.stringify(payload));assert.equal(await reading.completion,true);});
+// Combined backup/correction flows execute both production chooser bindings.
+function projectChooser(h){
+ const start=app.indexOf("$('project-file').onchange="),end=app.indexOf("$('load-svg').onclick=",start);
+ assert(start>=0&&end>start,'Missing project chooser wiring');
+ const generation=app.match(/^let projectImportGeneration=0;$/m)?.[0];
+ assert(generation,'Missing project import generation');
+ vm.runInContext(generation+'\n'+code('readProjectFile')+'\n'+app.slice(start,end),h.c);
+ return read=>{const input=h.get('project-file');input.files=[{text:read}];input.value='fabricated-backup.json';const completion=input.onchange();assert.equal(input.value,'');return completion;};
+}
+function delayedText(){let resolve;const promise=new Promise(yes=>{resolve=yes;});return {promise,resolve};}
+for(const profile of ['line','path'])test('committed '+profile+' correction retires a pending project backup before media writes',async()=>{
+ const h=harness(),choose=projectChooser(h),read=delayedText();let mediaWrites=0;
+ h.c.photoStore=async()=>{mediaWrites++;};
+ const incoming=plain(h.run('state'));incoming.photos=[{id:'photo-incoming',name:'Fabricated incoming photo',x:null,y:null,angle:0,fov:60,range:100,dataUrl:'data:image/png;base64,AA=='}];
+ const pending=choose(()=>read.promise);
+ assert.equal(await select(h,request(h,profile)),true,h.get('message').textContent);
+ assert.equal(h.run(profile==='line'?'applySourceJunction()':'applyPathJunction()'),true);
+ const after=h.snapshot(),writes=h.storage.writes;
+ read.resolve(JSON.stringify(incoming));await pending;
+ assert.equal(h.snapshot(),after);assert.equal(h.storage.writes,writes);assert.equal(mediaWrites,0);
+ assert.match(h.get('message').textContent,/Project changed during import/);
+});
+for(const profile of ['line','path'])test('a completed project backup import rejects a delayed '+profile+' correction',async()=>{
+ const h=harness(),choose=projectChooser(h),payload=request(h,profile),reading=deferred(h);
+ const incoming=plain(h.run('state'));incoming.projectId='synthetic-replacement';incoming.stateToken='replacement-token';incoming.revision='v2';incoming.name='Synthetic replacement';
+ await choose(async()=>JSON.stringify(incoming));
+ assert.equal(h.run('state.projectId'),'synthetic-replacement');assert.equal(h.storage.writes,1);
+ const after=h.snapshot();reading.resolve(JSON.stringify(payload));
+ assert.equal(await reading.completion,false);assert.equal(h.snapshot(),after);assert.equal(h.storage.writes,1);
+ revoked(h);assert.match(h.get('message').textContent,/Project, source or visibility\/lock policy changed/);
+});
+
 const failures=[];for(const {name,run}of tests){try{await run();}catch(error){failures.push(name);console.error('FAIL '+name+'\n'+error.stack);}}assert.equal(failures.length,0,failures.join('; '));console.log('PASS: '+tests.length+' production source-operation import cases; original-request readonly staging, exclusive namespaces, selected-file approval revocation, controlled async generations, current source/policy and guarded transactions. Native chooser/XML/live providers remain separate.');
