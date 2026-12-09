@@ -123,8 +123,8 @@ const domains = {
   MeasurementChains:'measurement-chains',OpeningBindings:'opening-bindings',OriginalOverlay:'original-overlay',
   RoomBoundaries:'room-boundaries',ItemAdjustments:'item-adjustments'
 };
-function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=app,crypto=webcrypto}={}) {
-  const nodes=new Map(),downloads=[],saved={text:JSON.stringify(state),writes:0};
+function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=app,crypto=webcrypto,saved={text:JSON.stringify(state),writes:0},reload=false}={}) {
+  const nodes=new Map(),downloads=[];
   const get=id=>{
     if(!nodes.has(id))nodes.set(id,new Element());
     return nodes.get(id);
@@ -136,7 +136,7 @@ function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=ap
     editingAssetId:null,assetExpected:null,assetDraftLinks:[],assetDraftMaintenance:[],assetDraftIssues:[],
     assetDraftSources:[],assetActivityDirty:false,assetInitialFields:{},pendingAssetImport:null,
     storageWriteFailed:false,indexedDB:disk.idb,fetch:()=>assert.fail('Unexpected network access'),$:get,document:{createElement:()=>new Element()},
-    localStorage:{setItem(_key,text){if(disk.control.failMetadata)throw Error('Fabricated quota failure');saved.text=text;saved.writes++;}},
+    localStorage:{getItem:()=>saved.text,setItem(_key,text){if(disk.control.failMetadata)throw Error('Fabricated quota failure');saved.text=text;saved.writes++;}},
     DOMParser:class{parseFromString(){return {};}},editableNodes:()=>[{id:'stable'}],
     XMLSerializer:class{serializeToString(s){return s;}},
     safeSVG:s=>s,sourceWithIds:s=>s,parseVB:()=>[0,0,100,100],cancelLandmarkMatch(){},
@@ -151,8 +151,21 @@ function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=ap
   vm.runInContext(appSource.slice(assetStart,assetEnd),c);
   vm.runInContext('const photoImages=new Map();let photoDatabase;let projectImportGeneration=0;\n'+[
     'notify','saveLocal','restoreSnapshot','mutate','validProject','recordChange','validatePhotos',
-    'photoDB','photoStore','photoLoad','normalizedLayers','roomPolicySnapshot','readProjectFile','importJSON','jsonExport'
+    'photoDB','photoStore','photoLoad','normalizedLayers','roomPolicySnapshot','readProjectFile','importJSON','jsonExport','migrateObjectIds'
   ].map(code).join('\n')+'\n'+picker,c);
+  if(reload){
+    // Run the production saved-project startup block against the same browser stores.
+    const fresh=app.match(/^const fresh=.*$/m)[0];
+    const startup=app.match(/^try\{const saved=localStorage\.getItem\(KEY\).*$/m)[0];
+    c.blockEditorStartup=message=>assert.fail(message);
+    vm.runInContext(`(()=>{
+      const demoSVG='<svg/>';
+      ${fresh}
+      function wire(){}
+      function chooseTool(){}
+      ${startup}
+    })()`,c);
+  }
   for(const name of ['undo','redo']){
     const start=app.indexOf("$('"+name+"').onclick=()=>");
     const end=app.indexOf(";$('",start);
@@ -575,6 +588,82 @@ test('mixed editor and readonly recovery backups restore exact bytes and history
     assert.match(reloaded.get('attachment-inspection').textContent,/application\/pdf/);
     assert.doesNotMatch(reloaded.get('attachment-inspection').textContent,/%PDF/);
   }
+});
+for(const [label,policy,filtered=policy] of [
+  ['both absent',{}],
+  ['visibility absent',{hiddenBaseLayers:['fixture-hidden']}],
+  ['hidden layers absent',{baseLayerVisibility:{'fixture-visible':true}}],
+  ['explicit empty',{baseLayerVisibility:{},hiddenBaseLayers:[]}],
+  ['valid nonempty',{baseLayerVisibility:{'fixture-visible':true,'fixture-hidden':false},hiddenBaseLayers:['fixture-hidden']}],
+  ['mixed values filtered',{baseLayerVisibility:{kept:false,dropped:'false'},hiddenBaseLayers:['kept',42,null]},
+    {baseLayerVisibility:{kept:false},hiddenBaseLayers:['kept']}],
+  ['supplied fallback values',{baseLayerVisibility:null,hiddenBaseLayers:'fixture-hidden'},
+    {baseLayerVisibility:{},hiddenBaseLayers:[]}]
+]) test('restore visibility policy: '+label,async()=>{
+  const state={...fixture(),measurementAnchors:[],measurementChains:[],openingBindings:[],
+    measurementTolerancePercent:null,drawingStyle:{color:'#e55f39',width:4},
+    layers:{base:true,furniture:true,markup:true,comments:true,photos:true,original:true},...policy};
+  const source=editor({state});
+  await attach(source);
+  const exportBackup=async h=>{
+    await h.c.jsonExport();
+    assert.equal(h.downloads.length,1,h.get('message').textContent);
+    return JSON.parse(await h.downloads[0].blob.text());
+  };
+  const backup=await exportBackup(source);
+  const disk=storage(false),restored=editor({disk,state:fixture('restore-target')});
+  const lastWrite=deferred();
+  disk.control.afterRequest=transaction=>{
+    if(disk.stats.writeAttempts===4)lastWrite.resolve(transaction);
+    else transaction.finish();
+  };
+  const importing=restored.importFile(JSON.stringify(backup));
+  const transaction=await Promise.race([
+    lastWrite.promise,
+    importing.then(()=>assert.fail(restored.get('message').textContent))
+  ]);
+  assert.equal(disk.stats.writes,3);
+  assert.equal(restored.saved.writes,0,'Request success alone must leave metadata uncommitted');
+  transaction.finish();
+  await importing;
+  assert.equal(disk.stats.writes,4);
+  assert.equal(restored.saved.writes,1,restored.get('message').textContent);
+  const saved=JSON.parse(restored.saved.text);
+  assert.deepEqual(saved,clone(restored.c.state));
+  const fields=['baseLayerVisibility','hiddenBaseLayers'];
+  const assertPolicy=project=>{
+    for(const key of fields){
+      assert.equal(Object.hasOwn(project,key),Object.hasOwn(filtered,key),key+' own key');
+      assert.deepEqual(project[key],filtered[key],key+' filtered value');
+    }
+  };
+  assertPolicy(saved);
+  const expectedPolicy={objectSettings:state.objectSettings,layers:state.layers,...filtered};
+  assert.deepEqual(JSON.parse(restored.c.roomPolicySnapshot()),expectedPolicy);
+
+  const expected=clone(backup);
+  Object.assign(expected.project,filtered);
+  const remap=(record,local,key)=>{
+    assert.notEqual(record[key],local[key],key+' should be reallocated');
+    record[key]=local[key];
+  };
+  remap(expected.project.photos[0],saved.photos[0],'assetKey');
+  remap(expected.project.original,saved.original,'assetKey');
+  remap(expected.project.original,saved.original,'rasterKey');
+  remap(expected.privateAttachmentManifest.records[0],saved.privateAttachmentManifest.records[0],'storageKey');
+  const assertExport=async h=>{
+    const actual=await exportBackup(h);
+    assertPolicy(actual.project);
+    assert.equal(new Date(actual.project.exportedAt).toISOString(),actual.project.exportedAt);
+    expected.project.exportedAt=actual.project.exportedAt;
+    assert.deepEqual(actual,expected);
+  };
+  await assertExport(restored);
+  const reloaded=editor({disk,saved:restored.saved,reload:true});
+  assert.equal(reloaded.saved.writes,1,'Startup should retain saved metadata');
+  assertPolicy(clone(reloaded.c.state));
+  assert.deepEqual(JSON.parse(reloaded.c.roomPolicySnapshot()),expectedPolicy);
+  await assertExport(reloaded);
 });
 test('fresh inspection/download/editor backup/recovery refuse same-size corruption and missing bytes',async()=>{
   const h=editor();
