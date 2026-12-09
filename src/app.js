@@ -605,6 +605,7 @@ function wireOverlayOperations(){
 }
 function reviewContext(){return {projectId:state.projectId,stateToken:state.stateToken,revision:state.revision,sourceHash:sourceHash(state.baseSvg)};}
 function reviewRunLabel(run){return run.revision+' · '+run.runAt+' · '+run.checkerVersion;}
+function roomPolicySnapshot(){return JSON.stringify({objectSettings:state.objectSettings,layers:state.layers,baseLayerVisibility:state.baseLayerVisibility,hiddenBaseLayers:state.hiddenBaseLayers});}
 function reviewCoverageScope(run){
  // Result changes between checked statuses are findings changes, not scope changes.
  const availability=status=>['unknown','not-checked'].includes(status)?status:'checked';
@@ -618,10 +619,52 @@ function reviewCoverageScope(run){
   .sort(([a],[b])=>a.localeCompare(b));
  return JSON.stringify([matrix,summaries,retainedScope]);
 }
+function savedFindingEvidence(label,finding){
+ const value=number=>number==null?'Unavailable':String(number)+' '+(finding.unit||'(unit unavailable)');
+ const evidence=document.createElement('pre');
+ evidence.textContent=[
+  label,
+  'Code: '+finding.code,
+  'Status: '+finding.status,
+  'Affected IDs: '+(finding.affectedIds.join(', ')||'None recorded'),
+  'Measured: '+value(finding.measured),
+  'Expected: '+value(finding.expected),
+  ...(finding.code.startsWith('boundary:')?['Explicit declarations only. Room discovery and physical enclosure were unchecked.']:[]),
+  'Saved evidence and limitations:',
+  ...(finding.evidence.length?finding.evidence:['None recorded'])
+ ].join('\n');
+ return evidence;
+}
+function renderFindingChanges(rows,comparison,baseline,current){
+ const before=new Map(baseline.findings.map(f=>[f.id,f]));
+ const after=new Map(current.findings.map(f=>[f.id,f]));
+ for(const [key,label] of [['added','Added'],['removed','Removed'],['changed','Changed']]){
+  if(!comparison[key].length)continue;
+  const heading=document.createElement('h4'),list=document.createElement('ul');
+  heading.textContent=label;
+  for(const id of comparison[key]){
+   const row=document.createElement('li'),identity=document.createElement('strong');
+   identity.textContent=id;
+   row.append(identity);
+   if(key!=='added')row.append(savedFindingEvidence('Baseline',before.get(id)));
+   if(key!=='removed')row.append(savedFindingEvidence('Selected run',after.get(id)));
+   list.append(row);
+  }
+  rows.append(heading,list);
+ }
+ if(!rows.children.length)rows.textContent='No finding changes between these saved runs.';
+}
 let reviewBaselineGeneration=0;
 function showReviewComparison(runs,index,context){
  const controls=$('review-baseline-controls'),select=$('review-baseline'),output=$('review-comparison');
+ const disclosure=$('review-finding-changes'),rows=$('review-finding-change-rows');
+ const clearDetails=()=>{
+  rows.replaceChildren();
+  disclosure.open=false;
+  disclosure.hidden=true;
+ };
  const clear=()=>{
+  clearDetails();
   controls.hidden=true;
   select.replaceChildren();
   select.value='';
@@ -647,6 +690,7 @@ function showReviewComparison(runs,index,context){
   return;
  }
  const project=state,orderedRuns=runs.slice(),generation=++reviewBaselineGeneration;
+ const source=state.baseSvg,policy=roomPolicySnapshot();
  const choices=new Map();
  for(const {run,i} of earlier){
   const option=document.createElement('option');
@@ -657,6 +701,7 @@ function showReviewComparison(runs,index,context){
  }
  controls.hidden=false;
  const draw=()=>{
+  clearDetails();
   const baseline=choices.get(select.value);
   if(!baseline||!eligible(baseline)||!eligible(current)){
    select.value='';
@@ -672,10 +717,13 @@ function showReviewComparison(runs,index,context){
   output.textContent='Baseline '+reviewRunLabel(baseline)+' → Selected run '+reviewRunLabel(current)+'. '+
    comparison.added.length+' added, '+comparison.removed.length+' removed, '+comparison.changed.length+' changed, '+comparison.unchanged.length+' unchanged. '+
    (limits.length?'Limited comparability ('+limits.join(', ')+'). ':'')+'A removed finding alone does not establish a correction.';
+  renderFindingChanges(rows,comparison,baseline,current);
+  disclosure.hidden=false;
  };
  select.onchange=function changeBaseline(){
-  if(select.onchange!==changeBaseline||!$('check-dialog').open)return;
-  if(state!==project||state.projectId!==context.projectId||state.stateToken!==context.stateToken||
+  if(select.onchange!==changeBaseline)return;
+  if(!$('check-dialog').open||state!==project||state.projectId!==context.projectId||state.stateToken!==context.stateToken||
+   state.revision!==context.revision||state.baseSvg!==source||roomPolicySnapshot()!==policy||
    state.consistencyReports!==runs||runs.length!==orderedRuns.length||runs.some((run,i)=>run!==orderedRuns[i])||
    $('saved-review').value!==String(index)){
    clear();
@@ -1226,7 +1274,6 @@ function wirePathJunction(){$('edit-path-junction').onclick=openPathJunction;$('
 let pendingOpening=null,openingExpected=null;
 let pendingRoomBoundary=null,roomExpected=null;
 function invalidateRoomBoundaryPreview(){pendingRoomBoundary=null;$('room-save').disabled=true;$('preview-layer').replaceChildren();$('room-diagram').replaceChildren();$('room-metrics').textContent='Drawing-unit metrics cleared. Preview the current boundary to compute again.';}
-function roomPolicySnapshot(){return JSON.stringify({objectSettings:state.objectSettings,layers:state.layers,baseLayerVisibility:state.baseLayerVisibility,hiddenBaseLayers:state.hiddenBaseLayers});}
 function roomBoundaryForm(){
  const count=Number($('room-edge-count').value);if(!Number.isInteger(count)||count<4||count>64)throw Error('Choose 4 to 64 ordered boundary edges.');
  return {binding:$('room-binding').value,intent:$('room-intent').value,edges:Array.from({length:count},(_,i)=>({segmentId:$('room-edge-'+i).value,startEndpoint:$('room-direction-'+i).value}))};

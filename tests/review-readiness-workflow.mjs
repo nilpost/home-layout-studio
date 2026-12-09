@@ -9,6 +9,11 @@ import '../src/room-boundaries.js';
 const originalSource=process.argv[2]==='original';
 const source=originalSource?fs.readFileSync(0,'utf8'):fs.readFileSync(new URL('../src/app.js',import.meta.url),'utf8');
 const mutations={
+ swappedFindingSources: [
+  "if(key!=='added')row.append(savedFindingEvidence('Baseline',before.get(id)));\n   if(key!=='removed')row.append(savedFindingEvidence('Selected run',after.get(id)));",
+  "if(key!=='added')row.append(savedFindingEvidence('Baseline',(key==='changed'?after:before).get(id)));\n   if(key!=='removed')row.append(savedFindingEvidence('Selected run',(key==='changed'?before:after).get(id)));"
+ ],
+ retainedFindingDetails: ['clearDetails();\n  controls.hidden=true;', 'disclosure.open=false;\n  disclosure.hidden=true;\n  controls.hidden=true;'],
  baseline: ["choices.get(select.value)", "choices.get(generation+'-'+(index-1))"],
  lifecycle: ["state.consistencyReports!==runs||runs.length!==orderedRuns.length||runs.some((run,i)=>run!==orderedRuns[i])||", ""],
  comparability: ["if(reviewCoverageScope(baseline)!==reviewCoverageScope(current))", "if(false)"],
@@ -36,6 +41,8 @@ function production(name){
 }
 
 class Element {
+ constructor(tag){this.tag=tag;}
+ set innerHTML(_value){throw Error('Use plain text for review evidence');}
  children=[];
  value='';
  disabled=false;
@@ -74,7 +81,7 @@ const downloads=[];
 let quotaFailure=false,writes=0,writeAttempts=0,storedProject;
 const c=vm.createContext({
  state,crypto:webcrypto,Blob,$:get,KEY:'fixture-key',storageWriteFailed:false,history:[],future:[],projectImportGeneration:0,selectedRefs:new Set(),
- ReviewHistory,document:{createElement:()=>new Element(),querySelector:()=>get('sidebar')},
+ ReviewHistory,document:{createElement:tag=>new Element(tag),querySelector:()=>get('sidebar')},
  roomReviewInput:()=>{throw Error('Fixture has no declared boundaries');},
  inventory:()=>[{kind:'base',id:'fabricated-wall',ref:'base:fabricated-wall'}],
  assertSourceLocks(){},safeSVG:svg=>svg,parseVB:()=>[0,0,10,10],sourceWithIds:svg=>svg,editableNodes:()=>[{id:'fabricated-wall'}],
@@ -200,8 +207,19 @@ console.log('PASS: production readiness rendering, read-only opening, rerun and 
 
 const baseline=get('review-baseline'),comparison=get('review-comparison'),savedRun=get('saved-review');
 const controls=get('review-baseline-controls');
+const disclosure=get('review-finding-changes'),rows=get('review-finding-change-rows');
+assert.match(html,/<div id="review-comparison"[^>]*role="status"><\/div><details id="review-finding-changes" hidden><summary>Finding changes<\/summary><div id="review-finding-change-rows"><\/div><\/details>/);
+const styles=fs.readFileSync(new URL('../src/styles.css',import.meta.url),'utf8');
+assert.match(styles,/#review-finding-changes > summary:focus-visible\{outline:/);
+function expectNoDetails(){
+ assert.equal(disclosure.hidden,true);
+ assert.equal(disclosure.open,false);
+ assert.equal(rows.textContent,'','Invalidation must remove stale finding rows');
+}
 const issue=(code,evidence='Fabricated evidence')=>({code,ids:['fabricated-wall'],evidence:[evidence]});
-const common=issue('duplicate-wall-span'),removed=issue('degenerate-segment'),added=issue('wall-through-fixture');
+const inert='<a href="https://example.invalid/">Saved text</a><img onerror="rerun()">';
+const common=issue('duplicate-wall-span'),removed=issue('degenerate-segment','Baseline-only evidence');
+const added={...issue('wall-through-fixture',inert),measured:0,unit:'mm'};
 function makeRun(revision,day,issues,overrides={}){
  return ConsistencyReview.createReport({
   ...c.reviewContext(),revision,runAt:'2025-01-0'+day+'T00:00:00.000Z',
@@ -222,9 +240,10 @@ let reviewCalls=0;
 const realReport=c.report;
 c.report=()=>{reviewCalls++;return realReport();};
 function readOnly(action){
- const snapshot=()=>clone({state:c.state,reports:c.state.consistencyReports,history:c.history,future:c.future,writes,writeAttempts,storedProject,reviewCalls});
- const before=snapshot(),project=c.state,reports=project.consistencyReports,reportRefs=[...reports];
+ const snapshot=()=>clone({state:c.state,reports:c.state.consistencyReports,history:c.history,future:c.future,writes,writeAttempts,storedProject,reviewCalls,selected:c.selected,selectedRefs:[...c.selectedRefs]});
+ const before=snapshot(),downloadCount=downloads.length,project=c.state,reports=project.consistencyReports,reportRefs=[...reports];
  action();
+ assert.equal(downloads.length,downloadCount,'Review navigation must not export');
  assert.deepEqual(snapshot(),before,'Review navigation must preserve full project, reports, writes, undo, redo and rerun count');
  assert.equal(c.state,project);
  assert.equal(c.state.consistencyReports,reports);
@@ -250,6 +269,40 @@ const countText=/\d+ added, \d+ removed, \d+ changed, \d+ unchanged/;
 function expectComparison(from,to,counts){
  assert.ok(comparison.textContent.includes('Baseline '+runLabel(from)+' → Selected run '+runLabel(to)),'Displayed baseline and selected run must match the picker. Actual: '+comparison.textContent);
  assert.equal(comparison.textContent.match(countText)?.[0],counts);
+ assert.equal(disclosure.hidden,false);
+ assert.equal(disclosure.open,false);
+ const groups=ConsistencyReview.compareReports(from,to);
+ const expectedGroups=['added','removed','changed'].filter(key=>groups[key].length);
+ assert.equal(rows.children.length,2*expectedGroups.length);
+ for(const [index,key] of expectedGroups.entries()){
+  const [heading,list]=rows.children.slice(index*2,index*2+2);
+  assert.equal(heading.tag,'h4');
+  assert.equal(heading.textContent,key[0].toUpperCase()+key.slice(1));
+  assert.equal(list.tag,'ul');
+  assert.deepEqual(list.children.map(row=>row.children[0].textContent),groups[key]);
+  for(const row of list.children){
+   assert.equal(row.tag,'li');
+   const id=row.children[0].textContent;
+   const sources=[];
+   if(key!=='added')sources.push(['Baseline',from]);
+   if(key!=='removed')sources.push(['Selected run',to]);
+   assert.equal(row.children.length,1+sources.length);
+   for(const [i,[label,run]] of sources.entries()){
+    const saved=run.findings.find(f=>f.id===id),block=row.children[i+1];
+    assert.equal(block.tag,'pre');
+    assert.equal(block.children.length,0);
+    const lines=block.textContent.split('\n');
+    const value=number=>number===null?'Unavailable':number+' '+(saved.unit||'(unit unavailable)');
+    assert.deepEqual(lines.slice(0,6),[label,'Code: '+saved.code,'Status: '+saved.status,
+     'Affected IDs: '+(saved.affectedIds.join(', ')||'None recorded'),
+     'Measured: '+value(saved.measured),'Expected: '+value(saved.expected)]);
+    assert.deepEqual(lines.slice(lines.indexOf('Saved evidence and limitations:')+1),saved.evidence.length?saved.evidence:['None recorded'],
+     label+' must display exact saved evidence for '+id);
+   }
+  }
+ }
+ if(!expectedGroups.length)assert.equal(rows.textContent,'No finding changes between these saved runs.');
+
 }
 const readiness=()=>['review-readiness','review-readiness-counts','review-readiness-pending'].map(id=>get(id).textContent);
 openReview();
@@ -259,7 +312,10 @@ expectComparison(predecessor,current,'1 added, 0 removed, 0 changed, 3 unchanged
 assert.doesNotMatch(comparison.textContent,/Limited comparability/);
 const currentReadiness=readiness();
 const currentStatus=get('review-status').textContent;
+assert.ok(rows.textContent.includes(inert));
+assert.match(rows.textContent,/Measured: 0 mm\nExpected: Unavailable/);
 const oldChoice=optionValue(oldest);
+readOnly(()=>{disclosure.open=true;});
 selectBaseline(oldChoice);
 expectComparison(oldest,current,'2 added, 1 removed, 1 changed, 1 unchanged');
 assert.match(comparison.textContent,/Limited comparability \(source changed, checker changed, recorded coverage changed\)/);
@@ -267,7 +323,7 @@ assert.match(comparison.textContent,/A removed finding alone does not establish 
 assert.deepEqual(readiness(),currentReadiness);
 assert.equal(get('review-status').textContent,currentStatus);
 assert.equal(highlightButton().disabled,false);
-readOnly(()=>get('export-review').click());
+get('export-review').click();
 assert.deepEqual(JSON.parse(await downloads.at(-1).blob.text()),{report:current,staleAtExport:false});
 
 const oldChange=baseline.onchange;
@@ -276,18 +332,23 @@ assert.match(get('review-status').textContent,/STALE/);
 assert.equal(highlightButton().disabled,true);
 assert.deepEqual(readiness(),currentReadiness);
 expectComparison(oldest,predecessor,'1 added, 1 removed, 1 changed, 1 unchanged');
-const currentComparison=comparison.textContent;
+const currentComparison=comparison.textContent,currentDetails=rows.textContent;
+readOnly(()=>{disclosure.open=true;});
 readOnly(()=>oldChange());
 assert.equal(comparison.textContent,currentComparison,'Superseded handler must leave the refreshed comparison alone');
+assert.equal(rows.textContent,currentDetails);
+assert.equal(disclosure.open,true);
 for(const invalid of ['', '2', '-1', '999',oldChoice]){
  selectBaseline(invalid);
  assert.doesNotMatch(comparison.textContent,countText,'Invalid or expired baseline value');
  assert.equal(baseline.value,'');
+ expectNoDetails();
 }
 selectRun('0');
 assert.equal(controls.hidden,true);
 assert.equal(baseline.children.length,0);
 assert.match(comparison.textContent,/First saved run/);
+expectNoDetails();
 for(const invalid of ['', '-1', '01', '2.0', '999']){
  selectRun(invalid);
  assert.equal(controls.hidden,true);
@@ -296,8 +357,23 @@ for(const invalid of ['', '-1', '01', '2.0', '999']){
 
 openReview();
 selectBaseline(optionValue(oldest));
+readOnly(()=>{disclosure.open=true;});
 openReview();
 expectComparison(predecessor,current,'1 added, 0 removed, 0 changed, 3 unchanged');
+for(const [field,value] of [['revision','v999'],['baseSvg',c.state.baseSvg+' '],['baseLayerVisibility',{'fabricated-layer':false}]]){
+ const previous=c.state[field],present=Object.hasOwn(c.state,field);
+ readOnly(()=>{disclosure.open=true;});
+ c.state[field]=value;
+ readOnly(()=>baseline.onchange());
+ expectNoDetails();
+ if(present)c.state[field]=previous;
+ else delete c.state[field];
+ openReview();
+}
+get('check-dialog').close();
+readOnly(()=>baseline.onchange());
+expectNoDetails();
+openReview();
 const originalToken=c.state.stateToken;
 selectBaseline(optionValue(oldest));
 c.state.consistencyReports.reverse();
@@ -305,6 +381,7 @@ assert.equal(c.state.stateToken,originalToken);
 readOnly(()=>baseline.onchange());
 assert.equal(controls.hidden,true);
 assert.equal(comparison.textContent,'','In-place same-token reorder invalidates the earlier baseline and counts');
+expectNoDetails();
 c.state.consistencyReports.reverse();
 openReview();
 const supersededChoice=optionValue(oldest);
@@ -312,6 +389,7 @@ selectBaseline(supersededChoice);
 c.state.consistencyReports=[...c.state.consistencyReports];
 readOnly(()=>baseline.onchange());
 assert.equal(comparison.textContent,'','Equivalent replacement array expires the comparison');
+expectNoDetails();
 openReview();
 selectBaseline(supersededChoice);
 assert.doesNotMatch(comparison.textContent,countText);
@@ -321,12 +399,14 @@ selectBaseline(optionValue(oldest));
 c.state={...c.state};
 readOnly(()=>baseline.onchange());
 assert.equal(comparison.textContent,'','A replacement project object expires the comparison even with matching IDs and runs');
+expectNoDetails();
 openReview();
 selectBaseline(optionValue(oldest));
 const preImportHandler=baseline.onchange;
 await importProject({...backup,projectId:'replacement-fixture',consistencyReports:storedRuns});
 assert.equal(controls.hidden,true);
 assert.match(comparison.textContent,/another project/);
+expectNoDetails();
 readOnly(()=>preImportHandler());
 assert.doesNotMatch(comparison.textContent,countText);
 selectRun('1');
@@ -374,14 +454,20 @@ const foreign={...predecessor,projectId:'another-fixture'};
 await importProject({...backup,consistencyReports:[oldest,foreign,current]});
 assert.deepEqual(baseline.children.map(option=>option.textContent),[runLabel(oldest)]);
 assert.doesNotMatch(comparison.textContent,countText,'Foreign immediate predecessor cannot become the default');
+expectNoDetails();
 selectBaseline(optionValue(oldest));
 expectComparison(oldest,current,'2 added, 1 removed, 1 changed, 1 unchanged');
 await importProject({...backup,consistencyReports:[olderReport,unboundReport]});
 assert.match(comparison.textContent,/Limited comparability \(missing project or state binding in legacy evidence, checker changed, recorded coverage changed\)/);
 assert.match(comparison.textContent,countText);
+const identicalRun={...current,runAt:'2025-01-07T00:00:00.000Z'};
+await importProject({...backup,consistencyReports:[current,identicalRun]});
+expectComparison(current,identicalRun,'0 added, 0 removed, 0 changed, 4 unchanged');
+readOnly(()=>{disclosure.open=true;});
 await importProject({...backup,consistencyReports:[]});
 openReview();
 assert.equal(controls.hidden,true);
 assert.equal(comparison.textContent,'');
 assert.equal(baseline.onchange,null);
-console.log('PASS: production baseline selection, exact finding counts, run labels, coverage limits, invalid and superseded choices, and read-only lifecycle.');
+expectNoDetails();
+console.log('PASS: production baseline selection, exact finding counts and evidence direction, run labels, coverage limits, invalid and superseded choices, and read-only lifecycle.');
