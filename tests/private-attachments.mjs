@@ -26,7 +26,7 @@ function code(name) {
   return app.slice(start,app[newline-1]==='{'?app.indexOf('\n}',start)+2:newline);
 }
 const fixture = (projectId='fixture-project') => ({
-  schemaVersion:1,projectId,stateToken:'fixture-token',name:'Fabricated plan',revision:'v4',
+  schemaVersion:1,projectId,stateToken:'fixture-token',consistencyReports:[],name:'Fabricated plan',revision:'v4',
   note:'Unicode 日本語 and "quoted"',baseSvg:'<svg/>',viewBox:[0,0,100,100],
   items:[],comments:[{id:'comment-1',n:1,text:'Fabricated comment',x:0,y:0}],
   assets:[{id:'fixture-asset',projectId,name:'Fabricated asset',linkedRefs:[],sources:[],provenance:{},maintenance:[],issues:[]}],
@@ -45,17 +45,18 @@ class Element {
   replaceChildren(...nodes){this.children=nodes;}
   showModal(){this.open=true;}
   close(){this.open=false;this.onclose?.();}
-  click(){return this.onclick?.();}
+  clicks=0;
+  click(){this.clicks++;return this.onclick?.();}
   set innerHTML(_){assert.fail('Private content must stay in textContent');}
 }
 function storage(setupMedia=true) {
-  const databases = new Map(),stats = {writes:0,writeAttempts:0,opens:0,creates:0,reads:0};
+  const databases = new Map(),stats = {enumerations:0,writes:0,writeAttempts:0,opens:0,creates:0,reads:0};
   const control = {afterRequest:null,failMetadata:false,addError:false};
   if (setupMedia) databases.set(photoDB,new Map([
     ['fixture-photo',photo],['fixture-original',pdf],['fixture-raster',photo]
   ]));
   const idb = {
-    async databases(){return [...databases.keys()].map(name=>({name,version:1}));},
+    async databases(){stats.enumerations++;return [...databases.keys()].map(name=>({name,version:1}));},
     open(name,version){
       stats.opens++;
       assert.equal(version,1);
@@ -134,7 +135,7 @@ function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=ap
     KEY:'fixture-state',history:[],future:[],selected:null,selectedRefs:new Set(),zoom:1,
     editingAssetId:null,assetExpected:null,assetDraftLinks:[],assetDraftMaintenance:[],assetDraftIssues:[],
     assetDraftSources:[],assetActivityDirty:false,assetInitialFields:{},pendingAssetImport:null,
-    storageWriteFailed:false,indexedDB:disk.idb,$:get,document:{createElement:()=>new Element()},
+    storageWriteFailed:false,indexedDB:disk.idb,fetch:()=>assert.fail('Unexpected network access'),$:get,document:{createElement:()=>new Element()},
     localStorage:{setItem(_key,text){if(disk.control.failMetadata)throw Error('Fabricated quota failure');saved.text=text;saved.writes++;}},
     DOMParser:class{parseFromString(){return {};}},editableNodes:()=>[{id:'stable'}],
     XMLSerializer:class{serializeToString(s){return s;}},
@@ -159,16 +160,34 @@ function editor({disk=storage(),state=fixture(),helperSource=helper,appSource=ap
   }
   c.wireAssets();
   const open=()=>{get('manage-assets').click();get('asset-select').value='fixture-asset';get('asset-select').onchange();};
-  const choose=(bytes=encoder.encode(note),options={})=>{
-    const input=get('attachment-file');
-    get('attachment-kind').value=options.kind??'note';
+  const pick=(id,bytes=encoder.encode(note),options={})=>{
+    const input=get(id);
     input.files=[{name:options.name??'fixture.md',type:options.type??'text/plain',size:options.size??bytes.length,
       arrayBuffer:options.read??(async()=>bytes.slice().buffer)}];
     return input.onchange();
   };
   const importFile=text=>{const input=get('project-file');input.files=[{text:typeof text==='string'?async()=>text:text}];return input.onchange();};
   const action=(name,index=0)=>get('attachment-list').children[index].children.find(node=>node.textContent.startsWith(name+' '));
-  return {c,get,open,choose,importFile,action,disk,saved,downloads};
+  const choose=(bytes,options={})=>{
+    get('attachment-file').click();
+    get('attachment-kind').value=options.kind??'note';
+    return pick('attachment-file',bytes,options);
+  };
+  const compare=(bytes,options={})=>{
+    const button=action('Compare local file',options.row);
+    const input=get('attachment-compare-file'),importInput=get('attachment-file');
+    const compareClicks=input.clicks,importClicks=importInput.clicks;
+    button.click();
+    assert.equal(input.clicks,compareClicks+1,'Compare must launch its dedicated picker exactly once');
+    assert.equal(importInput.clicks,importClicks,'Compare must leave the attachment import picker untouched');
+    const form=get('asset-form');
+    form.onclick({target:{closest:()=>button}});
+    form.oninput({target:{id:'attachment-compare-file'}});
+    form.onchange({target:{id:'attachment-compare-file'}});
+    assert.equal(input.value,'');
+    return pick('attachment-compare-file',bytes,options);
+  };
+  return {c,get,open,choose,compare,importFile,action,disk,saved,downloads};
 }
 function recovery(h) {
   const nodes=new Map(),downloads=[],blobs=new Map(),events={};
@@ -248,6 +267,92 @@ test('chooser, Cancel, combined Save, Undo/Redo, inert inspection, download and 
   h.open();
   await h.action('Inspect').click();
   assert.equal(h.get('attachment-inspection').textContent,note);
+});
+const compareStatus=h=>h.get('attachment-compare-status').textContent;
+test('comparison uses recorded size and hash without opening storage or staging Save',async()=>{
+  let allocations=0,digests=0;
+  const h=editor({crypto:{
+    randomUUID(){allocations++;return webcrypto.randomUUID();},
+    subtle:{digest(...args){digests++;return webcrypto.subtle.digest(...args);}}
+  }});
+  await attach(h);
+  await h.choose(encoder.encode('Pending import'),{name:'pending.md'});
+  const preview=h.get('attachment-preview').textContent;
+  const {storageKey}=manifest(h).records[0];
+  savedFiles(h).delete(storageKey);
+  await h.action('Inspect').click();
+  const integrity=h.get('attachment-list').children[0].children[1];
+  assert.match(integrity.textContent,/missing/);
+  const before=snapshot(h),io=clone(h.disk.stats),ids=allocations,hashes=digests;
+  await h.compare(undefined,{name:'<renamed>.txt'});
+  assert.match(compareStatus(h),/^Matches recorded copy: <renamed>\.txt/);
+  assert.equal(h.get('attachment-compare-status').children.length,0);
+  await h.compare(encoder.encode('!'+note.slice(1)));
+  assert.match(compareStatus(h),/^Differs from recorded copy: fixture\.md/);
+  await h.compare(encoder.encode('Different size'));
+  assert.match(compareStatus(h),/^Differs from recorded copy/);
+  await h.compare(undefined,{row:0});
+  assert.equal(compareStatus(h).startsWith('Matches recorded copy'),true);
+  assert.equal(h.get('attachment-preview').textContent,preview);
+  assert.match(integrity.textContent,/missing/);
+  assert.equal(snapshot(h),before);
+  assert.deepEqual(h.disk.stats,io);
+  assert.equal(allocations,ids);
+  assert.equal(digests,hashes+4);
+  assert.equal(h.downloads.length,0);
+  h.get('attachment-cancel').click();
+  await h.compare(undefined,{name:'candidate.md'});
+  await save(h);
+  assert.equal(manifest(h).records.length,1);
+  assert.deepEqual(h.disk.stats,io);
+  assert.equal(compareStatus(h),'');
+});
+test('comparison requires recorded size even when the digest matches',async()=>{
+  const h=editor();
+  await attach(h);
+  const record=manifest(h).records[0],bytes=encoder.encode('Different size');
+  assert.notEqual(bytes.byteLength,record.size);
+  const recordedDigest=Uint8Array.from(Buffer.from(record.sha256,'hex'));
+  let digests=0;
+  h.c.crypto={subtle:{async digest(algorithm,input){
+    digests++;
+    assert.equal(algorithm,'SHA-256');
+    assert.deepEqual(input,bytes);
+    return recordedDigest.buffer;
+  }}};
+  await h.compare(bytes);
+  assert.equal(digests,1);
+  assert.match(compareStatus(h),/^Differs from recorded copy/);
+});
+test('comparison rejects invalid metadata before read and validates actual content',async()=>{
+  const h=editor();
+  await attach(h);
+  for(const [options,reason] of [
+    [{name:'folder/note.md'},/basename/],
+    [{name:'note.html'},/basename/],
+    [{name:'x'.repeat(253)+'.md'},/basename/],
+    [{type:'text/html'},/conflicts/],
+    [{size:0},/size limit/],
+    [{size:256*1024+1},/size limit/],
+    [{name:'large.pdf',type:'application/pdf',size:8*1024**2+1},/size limit/]
+  ]){
+    let reads=0;
+    await h.compare(undefined,{...options,read(){reads++;}});
+    assert.equal(reads,0);
+    assert.match(compareStatus(h),/^Could not compare/);
+    assert.match(compareStatus(h),reason);
+  }
+  for(const [bytes,options,reason] of [
+    [Uint8Array.of(0xff),{},/UTF-8/],
+    [encoder.encode('not a PDF'),{name:'fixture.pdf',type:'application/pdf'},/PDF header/],
+    [encoder.encode(note),{size:1},/byte size changed/],
+    [encoder.encode(note),{read:async()=>{throw Error('private detail');}},/could not be read/]
+  ]){
+    await h.compare(bytes,options);
+    assert.match(compareStatus(h),/^Could not compare/);
+    assert.match(compareStatus(h),reason);
+    assert.doesNotMatch(compareStatus(h),/private detail/);
+  }
 });
 test('IDB request success followed by abort and metadata quota failure preserve draft, Undo and Redo',async()=>{
   const h=editor();
@@ -329,6 +434,59 @@ for(const rejects of [false,true]) test('Resolve/Reopen retires delayed chooser 
   assert.equal(h.get('attachment-status').textContent,'');
   assert.equal(h.saved.writes,0);
   assert.equal(h.disk.stats.opens,0);
+});
+for(const [label,supersede] of [
+  ['new comparison',h=>h.compare(undefined,{name:'latest.txt'})],
+  ['chooser cancelled',h=>{h.action('Compare local file').click();h.get('attachment-compare-file').oncancel();}],
+  ['empty selection',h=>{h.action('Compare local file').click();const input=h.get('attachment-compare-file');input.files=[];return input.onchange();}],
+  ['close',h=>h.get('assets-close').click()],
+  ['asset switch',h=>{h.get('asset-select').value='other-asset';h.get('asset-select').onchange();}],
+  ['project switch',h=>{h.c.state=fixture('other-project');h.open();}],
+  ['selection change',h=>{h.c.selectedRefs.add('fixture-selection');}],
+  ['policy change',h=>{h.c.state.layers.base=false;}],
+  ['equal-JSON Undo/Redo',h=>{const before=JSON.stringify(h.c.state);h.get('undo').click();h.get('redo').click();assert.equal(JSON.stringify(h.c.state),before);}],
+  ['Resolve/Reopen',resolveAndReopen],
+  ['asset import chooser',h=>h.get('asset-import').click()],
+  ['new import preview',h=>h.choose(undefined,{name:'new-import.md'})],
+  ['Save',save]
+]) for(const phase of ['read','digest']) for(const rejects of [false,true]){
+  test('comparison '+label+' supersedes '+phase+' '+(rejects?'failure':'success'),async()=>{
+    const waiting=deferred(),started=deferred(),h=editorWithIssue();
+    // Replace the VM crypto binding only for the first comparison digest.
+    await attach(h);
+    let holdDigest=phase==='digest';
+    h.c.crypto={randomUUID:()=>webcrypto.randomUUID(),subtle:{async digest(...args){
+      if(!holdDigest)return webcrypto.subtle.digest(...args);
+      holdDigest=false;
+      started.resolve();
+      await waiting.promise;
+      return webcrypto.subtle.digest(...args);
+    }}};
+    const bytes=encoder.encode(note);
+    const pending=h.compare(bytes,{read:()=>phase==='read'?waiting.promise:Promise.resolve(bytes.buffer)});
+    if(phase==='digest')await started.promise;
+    assert.match(compareStatus(h),/^Checking/);
+    await supersede(h);
+    const status=compareStatus(h),preview=h.get('attachment-preview').textContent;
+    if(label==='new comparison')assert.match(status,/^Matches recorded copy: latest\.txt/);
+    else if(!['selection change','policy change'].includes(label))assert.equal(status,'');
+    const before=snapshot(h),io=clone(h.disk.stats);
+    if(rejects)waiting.reject(Error('Obsolete fixture failure'));
+    else waiting.resolve(bytes.buffer);
+    await pending;
+    assert.equal(compareStatus(h),status);
+    assert.equal(h.get('attachment-preview').textContent,preview);
+    assert.equal(snapshot(h),before);
+    assert.deepEqual(h.disk.stats,io);
+  });
+}
+test('a current comparison digest failure gets a bounded message',async()=>{
+  const h=editor();
+  await attach(h);
+  h.c.crypto={subtle:{async digest(){throw Error('private detail');}}};
+  await h.compare();
+  assert.match(compareStatus(h),/^Could not compare.*SHA-256 could not be computed/);
+  assert.doesNotMatch(compareStatus(h),/private detail/);
 });
 test('Resolve/Reopen retires delayed Save before metadata commit',async()=>{
   const h=editorWithIssue(),request=deferred();
@@ -506,6 +664,8 @@ test('the 65th project file rejects before reading and exactly 64 records surviv
   }
   assert.equal(manifest(h).records.length,64);
   const before=snapshot(h);
+  await h.compare(encoder.encode('a'),{row:63});
+  assert.match(compareStatus(h),/^Matches recorded copy.*file-63/);
   await h.choose(undefined,{read(){assert.fail('Record cap must apply before read');}});
   assert.match(h.get('attachment-status').textContent,/Project attachment limit/);
   assert.equal(snapshot(h),before);
@@ -561,6 +721,8 @@ test('attachment and full JSON boundaries count raw bytes and serialized Unicode
     await save(other);
   }
   assert.equal(manifest(other).records.length,2);
+  await other.compare(bytes,{name:'renamed.pdf',type:'application/pdf',row:1});
+  assert.match(compareStatus(other),/^Matches recorded copy/);
   await other.choose(undefined,{read(){assert.fail('Aggregate cap must apply before read');}});
   assert.match(other.get('attachment-status').textContent,/Project attachment limit/);
   const profile=h.c.PrivateAttachments;

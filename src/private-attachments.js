@@ -106,6 +106,27 @@ globalThis.PrivateAttachments = (() => {
     return {record,bytes};
   }
 
+  async function compare(file, record, current) {
+    const {name,type,size} = file;
+    const mime = profile(name,type,size);
+    let bytes;
+    try { bytes = new Uint8Array(await file.arrayBuffer()); }
+    catch {
+      current();
+      throw Error('The local file could not be read.');
+    }
+    current();
+    content({size,mime},bytes);
+    let hash;
+    try { hash = await sha256(bytes); }
+    catch {
+      current();
+      throw Error('SHA-256 could not be computed.');
+    }
+    current();
+    return {name,matches:bytes.byteLength === record.size && hash === record.sha256};
+  }
+
   async function open(write,current) {
     if (!write) {
       if (typeof indexedDB.databases !== 'function') throw Error('Existing attachment storage cannot be confirmed in this browser.');
@@ -311,5 +332,5 @@ globalThis.PrivateAttachments = (() => {
   }
 
   const freshRecord = record => ({...record,storageKey:storageKey(record.projectId)});
-  return Object.freeze({validate,select,store,read,backup,parseBackup,preflight,rejectReserved,freshRecord});
+  return Object.freeze({validate,select,compare,store,read,backup,parseBackup,preflight,rejectReserved,freshRecord});
 })();

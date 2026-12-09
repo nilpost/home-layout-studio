@@ -38,6 +38,15 @@ stores. A failed or superseded save can leave unreferenced bytes. Keep
 original files and existing backups, including when a project exceeds
 the complete backup limit.
 
+In **Project assets**, select the asset and use **Compare local file with**
+on a saved file's row. The separate chooser checks the selected file against
+the row's recorded byte length and SHA-256. Exact bytes match after a rename.
+A same-name, same-size edit differs if its digest changes. Cancel clears the
+comparison status. The selected bytes stay transient and can be compared even
+when the project has reached its attachment capacity. Use **Inspect** or
+**Download** to check whether the saved bytes are available and intact.
+A comparison makes no claim about authenticity, meaning, or the current source.
+
 Isolated native checks with fabricated files exercised chooser preview and
 cancellation, inert inspection, exact byte downloads, Save/Undo/Redo,
 detach/Undo, delete protection, normal and read-only recovery backups,

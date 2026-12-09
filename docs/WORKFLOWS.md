@@ -24,7 +24,7 @@ service. Private content remains on the current device until deliberate export/t
 | Undo/history | Undo, Redo, View change history | Same-project review evidence retained; history capacity rejects further audit-producing edits atomically |
 | Deliverable export | Export SVG / JSON / private consistency report | Exports include private content; they are not publication actions |
 | Private asset records | Project assets; edit/link selected items; draft maintenance/issues; add reference metadata with preview/Save/Cancel; review/import/export private asset JSON | Stable identity and field provenance; read-only source metadata, no automatic source access |
-| Vault source/attachments | Metadata references only | No browser vault connector, retrieval or write-back; server authorization remains undeployed |
+| Vault source/attachments | Inert source references and saved local note/manual copies with inspection, download, backup and local-file comparison | No browser vault connector, retrieval or write-back; server authorization remains undeployed |
 | Login/sharing/invites | Unavailable | No authenticated backend, remote private storage or email service deployed |
 
 In **Review consistency**, choose a saved run and use **Compare with earlier saved run**.
