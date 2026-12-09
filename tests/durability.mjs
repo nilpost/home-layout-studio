@@ -130,7 +130,7 @@ test('a local edit on the same state object retires the delayed import before me
  assert.equal(disk(c).note,'Local edit');
  assert.equal(c.storage.writes,1);
  assert.equal(mediaWrites,0);
- assert.match(c.$('message').textContent,/Project changed during import/);
+ assert.equal(c.$('message').textContent,'','Superseded import must leave newer feedback alone');
 });
 
 test('Undo and Redo returning to equal JSON still retire a delayed import',async()=>{
@@ -147,7 +147,7 @@ test('Undo and Redo returning to equal JSON still retire a delayed import',async
  await pending;
  assert.equal(snapshot(c),after);
  assert.equal(c.storage.writes,writes);
- assert.match(c.$('message').textContent,/Project changed during import/);
+ assert.equal(c.$('message').textContent,'','Superseded import must leave newer feedback alone');
 });
 
 for(const outcome of ['completed','failed'])test('a superseded media write '+outcome+' without committing or staging more media',async()=>{
@@ -192,7 +192,7 @@ test('a local edit during a media write stops further staging and preserves that
  assert.equal(snapshot(c),after);
  assert.equal(disk(c).note,'Local edit during media staging');
  assert.equal(c.storage.writes,1);
- assert.match(c.$('message').textContent,/Project changed during import/);
+ assert.equal(c.$('message').textContent,'','Superseded import must leave newer feedback alone');
 });
 
 test('a layer toggle during media staging prevents commit even without a new state token',async()=>{
@@ -210,7 +210,7 @@ test('a layer toggle during media staging prevents commit even without a new sta
  assert.equal(snapshot(c),after);
  assert.equal(disk(c).layers.base,false);
  assert.equal(c.storage.writes,1);
- assert.match(c.$('message').textContent,/Project changed during import/);
+ assert.equal(c.$('message').textContent,'','Superseded import must leave newer feedback alone');
 });
 
 for(const name of ['undo','redo'])test('failed '+name+' preserves state and both stacks, including report merge targets',()=>{

@@ -198,10 +198,10 @@ for(const profile of ['line','path'])test('committed '+profile+' correction reti
  const pending=choose(()=>read.promise);
  assert.equal(await select(h,request(h,profile)),true,h.get('message').textContent);
  assert.equal(h.run(profile==='line'?'applySourceJunction()':'applyPathJunction()'),true);
- const after=h.snapshot(),writes=h.storage.writes;
+ const after=h.snapshot(),writes=h.storage.writes,notice=h.get('message').textContent;
  read.resolve(JSON.stringify(incoming));await pending;
  assert.equal(h.snapshot(),after);assert.equal(h.storage.writes,writes);assert.equal(mediaWrites,0);
- assert.match(h.get('message').textContent,/Project changed during import/);
+ assert.equal(h.get('message').textContent,notice,'Late backup import must preserve correction feedback');
 });
 for(const profile of ['line','path'])test('a completed project backup import rejects a delayed '+profile+' correction',async()=>{
  const h=harness(),choose=projectChooser(h),payload=request(h,profile),reading=deferred(h);

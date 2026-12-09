@@ -36,7 +36,7 @@ function deferred(){let resolve;const promise=new Promise(done=>resolve=done);re
 
 {
  const store=deferred();let remembered=false;
- const c=sandbox({cancelLandmarkMatch(){},validProject:p=>p,safeSVG:s=>s,DOMParser:class{parseFromString(){return {}; }},editableNodes:()=>[{id:'stable'}],XMLSerializer:class{serializeToString(s){return s;}},sourceWithIds:s=>s,photoStore:()=>store.promise,remember:()=>remembered=true});
+ const c=sandbox({cancelLandmarkMatch(){},validProject:p=>p,safeSVG:s=>s,DOMParser:class{parseFromString(){return {}; }},editableNodes:()=>[{id:'stable'}],XMLSerializer:class{serializeToString(s){return s;}},sourceWithIds:s=>s,parseVB:()=>[0,0,100,100],normalizedLayers:l=>l,photoStore:()=>store.promise,remember:()=>remembered=true});
  load(c,'importJSON');const input={...fixture(),photos:[{id:'photo-import',dataUrl:'data:image/jpeg;base64,AAAA'}]};
  const importing=c.importJSON(JSON.stringify(input));c.state.note='Intervening user edit';store.resolve();
  await assert.rejects(importing,/changed/i);assert.equal(c.state.note,'Intervening user edit');assert.equal(remembered,false,'Rejected import must not alter undo history');

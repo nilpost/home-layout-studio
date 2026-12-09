@@ -31,6 +31,9 @@ function parseMetadata(raw){
  let data;try{data=JSON.parse(raw);}catch{throw Error('Saved metadata is not readable JSON. Nothing was changed; preserve this browser storage.');}
  if(!object(data)||data.schemaVersion!==1)throw Error('This saved project format is unsupported. Nothing was changed.');
  assertLosslessJSON(raw);
+ if(Object.hasOwn(data,'privateAttachmentManifest')&&!globalThis.PrivateAttachments)throw Error('Private attachment support could not be loaded.');
+ globalThis.PrivateAttachments?.rejectReserved(data,true);
+ globalThis.PrivateAttachments?.validate(data);
  if(!Array.isArray(data.photos)||data.photos.length>200)throw Error('Saved photo references are unreadable. Nothing was changed.');
  const ids=new Set();for(const photo of data.photos){if(!object(photo)||!key(photo.id)||ids.has(photo.id)||!key(photo.assetKey))throw Error('A saved photo reference is missing or ambiguous. Nothing was changed.');ids.add(photo.id);}
  if(data.original!==undefined&&data.original!==null&&(!object(data.original)||!key(data.original.assetKey)||!key(data.original.rasterKey)||!['pdf','image','svg'].includes(data.original.kind)))throw Error('The saved original-plan reference is unreadable. Nothing was changed.');
@@ -73,8 +76,31 @@ async function readMedia(keys){
 }
 function inspect(){
  if(busy)return false;invalidate();
- try{const raw=currentRaw(),data=parseMetadata(raw);inspected={raw,data};$('recovery-summary').textContent='Saved metadata found: '+data.photos.length+' photo reference'+(data.photos.length===1?'':'s')+(data.original?' and an original plan.':'; no original plan reference.');exportButton.disabled=false;notice('Metadata inspected. Export will read every referenced media file before preparing a download. No saved data was changed.');return true;}
- catch(error){$('recovery-summary').textContent='A complete backup is not ready.';notice(error.message);return false;}
+ try{
+  const raw=currentRaw(),data=parseMetadata(raw),snapshot={raw,data};
+  const files=data.privateAttachmentManifest?.records||[];
+  const publish=()=>{
+   inspected=snapshot;
+   $('recovery-summary').textContent='Saved metadata found: '+data.photos.length+' photo reference'+(data.photos.length===1?'':'s')+(data.original?' and an original plan.':'; no original plan reference.')+(files.length?' '+files.length+' attached files verified.':'');
+   exportButton.disabled=false;
+   notice('Metadata inspected. Export will read every referenced media file before preparing a download. No saved data was changed.');
+   return true;
+  };
+  if(!files.length)return publish();
+  const token=generation;
+  return (async()=>{
+   busy=true;
+   inspectButton.disabled=true;
+   try{
+    const current=()=>assertCurrent(snapshot,token);
+    for(const file of files){await PrivateAttachments.read(file,current);current();}
+    return publish();
+   }catch(error){
+    if(token===generation){$('recovery-summary').textContent='A complete backup is not ready.';notice(error.message);}
+    return false;
+   }finally{busy=false;inspectButton.disabled=false;}
+  })();
+ }catch(error){$('recovery-summary').textContent='A complete backup is not ready.';notice(error.message);return false;}
 }
 async function exportBackup(){
  if(busy)return false;if(!inspected){notice('Inspect the saved project before exporting.');return false;}
@@ -84,11 +110,12 @@ async function exportBackup(){
   const photos=snapshot.data.photos.map(photo=>{const dataUrl=checkMedia(media.get(photo.assetKey),'photo');if(Object.hasOwn(photo,'dataUrl')&&photo.dataUrl!==dataUrl)throw Error('Saved photo bytes conflict with their reference. No backup was exported.');return {...photo,dataUrl};});
   let original=snapshot.data.original;if(original){const dataUrl=checkMedia(media.get(original.assetKey),'source',original.kind),rasterDataUrl=checkMedia(media.get(original.rasterKey),'raster');if(Object.hasOwn(original,'dataUrl')&&original.dataUrl!==dataUrl||Object.hasOwn(original,'rasterDataUrl')&&original.rasterDataUrl!==rasterDataUrl)throw Error('Saved original-plan bytes conflict with their references. No backup was exported.');original={...original,dataUrl,rasterDataUrl};}
   const data={...snapshot.data,photos,...(Object.hasOwn(snapshot.data,'original')?{original}:{}),exportedAt:new Date().toISOString(),securityNotice:'Contains private floorplan and annotations; never commit to a public repository.'};
-  const json=JSON.stringify(data,null,2);if(json.length>MAX_JSON)throw Error('The complete backup exceeds the supported project import limit. No backup was exported.');assertCurrent(snapshot,token);
+  const json=Object.hasOwn(data,'privateAttachmentManifest')?
+   await PrivateAttachments.backup(data,()=>assertCurrent(snapshot,token)):JSON.stringify(data,null,2);if(json.length>MAX_JSON)throw Error('The complete backup exceeds the supported project import limit. No backup was exported.');assertCurrent(snapshot,token);
   const blob=new Blob([json],{type:'application/json'}),url=URL.createObjectURL(blob),link=document.createElement('a');
   try{link.href=url;link.download='layout-recovery-private-'+new Date().toISOString().slice(0,10)+'.json';document.body.append(link);assertCurrent(snapshot,token);link.click();}finally{link.remove();setTimeout(()=>URL.revokeObjectURL(url),1500);}
   notice('Private backup download requested. Verify the downloaded file before opening or changing the editor. No saved data was changed.');return true;
- }catch(error){invalidate();notice(error.message);return false;}
+ }catch(error){if(token===generation){invalidate();notice(error.message);}return false;}
  finally{busy=false;inspectButton.disabled=false;exportButton.disabled=!inspected;}
 }
 inspectButton.onclick=inspect;exportButton.onclick=exportBackup;
