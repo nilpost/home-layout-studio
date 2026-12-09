@@ -31,8 +31,10 @@ In **Review consistency**, choose a saved run and use **Compare with earlier sav
 The immediate predecessor is the default when eligible. The comparison labels both
 runs and flags differences in source, checker or recorded coverage and missing legacy bindings. Runs
 explicitly bound to another project are excluded. Finding counts describe differences in
-saved evidence. A removed finding alone does not establish a correction. The baseline
-choice is temporary and resets when the saved run changes or the dialog is reopened.
+saved evidence. Expand **Finding changes** beneath the counts to see added, removed
+and changed IDs with their saved evidence. Changed findings show the baseline first,
+followed by the selected run. A removed finding alone does not establish a correction.
+The baseline choice is temporary and resets when the saved run changes or the dialog is reopened.
 
 ## Regression evidence
 
